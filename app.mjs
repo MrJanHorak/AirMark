@@ -1,12 +1,17 @@
-import { CUES, LIMIT, MAX_LINES, hasWord, keyFor, parseBackup, revise, stanzaGroups, tokens, toggleCue, validText } from './model.mjs';
+import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, hasWord, keyFor, parseBackup, revise, setCueNote, stanzaGroups, tokens, toggleCue, validText } from './model.mjs';
 
 import { activePiece, addPiece, initialLibrary, libraryKey, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, openPiece, parseLibrary, readLibrary, replaceActive } from './library.mjs';
 import { mountPacing } from './pacing.mjs';
+import { mountAppearance } from './appearance.mjs';
 
 const $ = id => document.getElementById(id);
 let library = initialLibrary();
 let piece = activePiece(library);
 let currentCue = 'breath';
+let selectedBreath = 'breath';
+let noteMode = false;
+let noteTarget = null;
+let wordsOnly = false;
 let storageAvailable = true;
 let storageConflict = false;
 let lastStored = null;
@@ -17,6 +22,7 @@ const past = [];
 const future = [];
 const selectors = new Map();
 const resetPacing = mountPacing($('stage'));
+mountAppearance();
 
 try {
   lastStored = localStorage.getItem(libraryKey);
@@ -110,27 +116,132 @@ $('library-toggle').onclick = () => {
   $('library-toggle').setAttribute('aria-expanded', String(opened));
 };
 
-for (const [kind, { label, glyph, hint }] of Object.entries(CUES)) {
+const palette = $('palette');
+const breathGroup = el('div', 'breath-group');
+const breathButton = toolButton('breath', () => {
+  noteMode = false;
+  currentCue = selectedBreath;
+  updatePalette();
+});
+const types = el('details', 'breath-types');
+const summary = el('summary', '', '⌄');
+summary.setAttribute('aria-label', 'Choose breath type');
+types.append(summary);
+const choices = el('div', 'breath-choices');
+for (const kind of BREATH_KINDS) {
+  const button = el('button', 'breath-option');
+  button.type = 'button';
+  button.dataset.breath = kind;
+  button.append(el('span', 'choice-mark', CUES[kind].glyph),
+    el('span', '', kind === 'breath' ? 'Breath (generic)' : CUES[kind].label));
+  button.onclick = () => {
+    selectedBreath = kind;
+    currentCue = kind;
+    noteMode = false;
+    types.open = false;
+    updatePalette();
+    breathButton.focus();
+  };
+  choices.append(button);
+}
+types.append(choices);
+breathGroup.append(breathButton, types);
+palette.append(breathGroup);
+for (const kind of ['beat', 'hold', 'stress']) {
+  palette.append(toolButton(kind, () => {
+    currentCue = kind;
+    noteMode = false;
+    updatePalette();
+  }));
+}
+function toolButton(kind, click) {
   const button = el('button', 'cue-button');
   button.type = 'button';
   button.dataset.cue = kind;
-  const icon = el('span', '', glyph);
+  button.onclick = click;
+  const icon = el('span', '', CUES[kind].glyph);
   icon.setAttribute('aria-hidden', 'true');
   const copy = el('span');
-  copy.append(el('strong', '', label), el('small', '', hint));
+  copy.append(el('strong', '', CUES[kind].label), el('small', '', CUES[kind].hint));
   button.append(icon, copy);
-  button.onclick = () => { currentCue = kind; updatePalette(); };
-  $('palette').append(button);
+  return button;
 }
 function updatePalette() {
-  for (const button of $('palette').children) {
-    button.setAttribute('aria-pressed', String(button.dataset.cue === currentCue));
+  const selected = CUES[selectedBreath];
+  breathButton.querySelector('span:first-child').textContent = selected.glyph;
+  breathButton.querySelector('strong').textContent = selected.label;
+  breathButton.querySelector('small').textContent = selected.hint;
+  for (const button of palette.querySelectorAll('[data-cue]')) {
+    const active = button.dataset.cue === 'breath' ? BREATH_KINDS.includes(currentCue) : button.dataset.cue === currentCue;
+    button.setAttribute('aria-pressed', String(!noteMode && active));
+  }
+  for (const option of choices.children)
+    option.setAttribute('aria-pressed', String(option.dataset.breath === selectedBreath));
+  $('cue-note-mode').setAttribute('aria-pressed', String(noteMode));
+  $('cue-hint').textContent = noteMode
+    ? 'Choose a word that already has a cue to add or edit its delivery note.'
+    : 'Choose a cue, then a word. Arrow keys move within a line; Enter or Space applies the cue.';
+}
+$('cue-note-mode').onclick = () => { noteMode = !noteMode; updatePalette(); };
+types.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault();
+  types.open = false;
+  summary.focus();
+});
+document.addEventListener('click', event => {
+  if (!types.contains(event.target)) types.open = false;
+});
+function cueIndex() {
+  return new Map(piece.marks.map(m => [keyFor(m.line, m.word, m.kind), m]));
+}
+const inlineKinds = [...BREATH_KINDS, 'beat', 'hold'];
+function markLabel(mark) {
+  return CUES[mark.kind].label + (mark.note ? ': ' + mark.note : '');
+}
+function appendCue(target, mark, view) {
+  if (mark.kind !== 'stress') {
+    const glyph = el('span', 'cue-mark', CUES[mark.kind].glyph);
+    if (view === 'editor' || view === 'stage') glyph.setAttribute('aria-hidden', 'true');
+    target.append(glyph);
+  }
+  if (view === 'stage') target.append(el('span', 'screen-reader', ' (' + markLabel(mark) + ')'));
+  if (mark.note) {
+    const note = el('span', 'cue-note-inline', ' (' + mark.note + ')');
+    if (view === 'editor' || view === 'stage') note.setAttribute('aria-hidden', 'true');
+    target.append(note);
   }
 }
-function cueSet() {
-  return new Set(piece.marks.map(m => keyFor(m.line, m.word, m.kind)));
+function openCueNote(line, word, token, marks) {
+  if (!marks.length) { say('Mark this word before adding a delivery note.'); return; }
+  noteTarget = { line, word, marks };
+  $('cue-note-word').textContent = 'On “' + token + '”';
+  const select = $('cue-note-kind');
+  select.replaceChildren(...marks.map(mark => {
+    const option = el('option', '', CUES[mark.kind].label);
+    option.value = mark.kind;
+    return option;
+  }));
+  function showNote() {
+    $('cue-note-text').value = marks.find(mark => mark.kind === select.value)?.note ?? '';
+  }
+  select.onchange = showNote;
+  showNote();
+  $('cue-dialog').showModal();
+  $('cue-note-text').focus();
 }
-function renderLines(target, indices, view, kindSet = cueSet()) {
+$('cancel-cue-note').onclick = () => $('cue-dialog').close();
+$('cue-form').onsubmit = event => {
+  event.preventDefault();
+  if (!noteTarget) return;
+  const { line, word } = noteTarget;
+  remember(setCueNote(piece, line, word, $('cue-note-kind').value, $('cue-note-text').value));
+  $('cue-dialog').close();
+  updateEditor([line, word]);
+  say('Cue note updated.');
+};
+$('cue-dialog').addEventListener('close', () => { noteTarget = null; });
+function renderLines(target, indices, view, marksIndex = cueIndex()) {
   const showCues = view !== 'clean';
   const edit = view === 'editor';
   const lines = piece.text.split('\n');
@@ -147,23 +258,22 @@ function renderLines(target, indices, view, kindSet = cueSet()) {
     for (const token of tokens(lines[i])) {
       if (!hasWord(token)) { row.append(document.createTextNode(token)); continue; }
       const index = wi++;
-      const has = kind => showCues && kindSet.has(keyFor(i, index, kind));
-      const b = el(edit ? 'button' : 'span', edit ? 'word' : '', token);
-      const stress = has('stress');
-      if (stress) b.classList.add('stressed');
-      const after = ['breath', 'beat', 'hold'].filter(has);
+      const get = kind => showCues ? marksIndex.get(keyFor(i, index, kind)) : undefined;
+      const stress = get('stress');
+      const b = el(edit ? 'button' : 'span', edit ? 'word' : '');
+      if (stress) b.append(el('span', 'stressed', token));
+      else b.textContent = token;
+      const after = inlineKinds.map(get).filter(Boolean);
+      const marks = [...(stress ? [stress] : []), ...after];
       if (edit) {
         b.type = 'button';
         b.tabIndex = index === 0 ? 0 : -1;
-        b.setAttribute('aria-label', [token, ...(stress ? ['stressed'] : []), ...after.map(c => CUES[c].label)].join(', '));
-        for (const kind of after) {
-          const cue = el('span', 'cue-mark', CUES[kind].glyph);
-          cue.setAttribute('aria-hidden', 'true');
-          b.append(cue);
-        }
+        b.setAttribute('aria-label', [token, ...marks.map(markLabel)].join(', '));
+        for (const mark of marks) appendCue(b, mark, view);
         b.onclick = () => {
+          if (noteMode) { openCueNote(i, index, token, marks); return; }
           const kind = currentCue;
-          const wasSet = has(kind);
+          const wasSet = Boolean(get(kind));
           remember(toggleCue(piece, i, index, kind));
           updateEditor([i, index]);
           say(CUES[kind].label + (wasSet ? ' removed.' : ' added.'));
@@ -179,11 +289,7 @@ function renderLines(target, indices, view, kindSet = cueSet()) {
         words.push(b);
         selectors.set(i + ':' + index, [b, words]);
       } else {
-        for (const kind of after) {
-          const mark = el('span', 'cue-mark', CUES[kind].glyph);
-          if (view === 'stage') mark.setAttribute('aria-label', CUES[kind].label);
-          b.append(mark);
-        }
+        for (const mark of marks) appendCue(b, mark, view);
       }
       row.append(b);
     }
@@ -269,14 +375,15 @@ $('edit-form').onsubmit = event => {
   say(result.removed ? result.removed + (result.removed === 1 ? ' cue was' : ' cues were') +
     ' cleared on lines that could not be matched safely. Re-mark them or undo the edit.' : 'Score ready.');
 };
-function renderStanza() {
+function renderStanza({ top = true } = {}) {
   const groups = stanzaGroups(piece.text);
   $('stage-title').textContent = title();
   $('stage-count').textContent = 'STANZA ' + (stanza + 1) + ' / ' + groups.length;
-  renderLines($('stage-lines'), groups[stanza] ?? [], 'stage');
+  renderLines($('stage-lines'), groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage');
+  $('stage-clean').setAttribute('aria-pressed', String(wordsOnly));
   $('prev').disabled = stanza === 0;
   $('next').disabled = stanza >= groups.length - 1;
-  $('stage').scrollTop = 0;
+  if (top) $('stage').scrollTop = 0;
 }
 function moveStanza(delta) {
   const next = stanza + delta;
@@ -286,8 +393,23 @@ function moveStanza(delta) {
   renderStanza();
   if (active?.disabled) $(active.id === 'next' ? 'prev' : 'next').focus();
 }
+const legendEntries = [
+  ['breath', 'Breath'], ['inhale', 'Inhale'], ['exhale', 'Exhale'], ['sigh', 'Sigh'],
+  ['beat', 'Short pause'], ['hold', 'Long pause'], ['stress', 'Stress']
+];
+function legendGlyph(kind) {
+  return kind === 'stress' ? el('span', 'legend-word', 'word') : el('span', 'legend-glyph', CUES[kind].glyph);
+}
+for (const [kind, label] of legendEntries) {
+  const entry = el('li');
+  entry.append(legendGlyph(kind), el('span', '', label));
+  $('legend-list').append(entry);
+}
+$('stage-clean').onclick = () => { wordsOnly = !wordsOnly; renderStanza({ top: false }); };
 $('rehearse').onclick = () => {
   stanza = 0;
+  wordsOnly = false;
+  $('stage-key').open = false;
   renderStanza();
   $('stage').showModal();
   $('close-stage').focus();
@@ -360,7 +482,14 @@ function printPiece(marked) {
   const heading = el('h1', '', title());
   const paper = $('paper-copy');
   paper.replaceChildren(heading);
-  if (marked) paper.append(el('p', 'print-key', '/ breath   · beat   ‖ hold   · underlined word: stress'));
+  if (marked && piece.marks.length) {
+    const used = new Set(piece.marks.map(mark => mark.kind));
+    const key = el('p', 'print-key');
+    key.textContent = legendEntries.filter(([kind]) => used.has(kind))
+      .map(([kind, label]) => kind === 'stress' ? 'underlined word: stress' : CUES[kind].glyph + ' ' + label.toLowerCase())
+      .join('   /   ');
+    paper.append(key);
+  }
   const words = el('div');
   renderLines(words, lineIndices(), marked ? 'marked' : 'clean');
   paper.append(words);

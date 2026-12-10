@@ -51,3 +51,15 @@ Next, only if the workflow earns it: alternative delivery versions of one piece,
 ### Verification of the notebook pass
 
 Eleven model tests passed. Desktop and 390 px Chromium runs checked single-piece migration, cue isolation, active-piece reload, cross-tab write protection, library export and restore, both print variants, timer pause and reset-on-exit, silent pulse, manual stanza changes and reduced-motion behavior. No device Safari or physical rehearsal was tested.
+
+
+## Breath and rehearsal pass
+
+- Keep a single breath-tool position, with generic breath, inhale, exhale and sigh as related choices. Leave old marks generic. At most one breath cue per word gap; a pause can coexist and a short delivery note can survive a breath-type change. A hold is silence, never a breath-hold instruction.
+- Use the same short labels in the manuscript, rehearsal, and annotated print. Add a fold-away cue key and a rehearsal-only words view; this is a memory aid, not a change to the project’s marks.
+- Offer System, Light and Dark appearance across both views. Persist appearance separately from poem data and print on white paper regardless of the screen theme.
+- Next candidates, after a real read-through: a manual text-size control if stage distance calls for it, or a setlist if performers regularly switch between pieces. Keep microphone access and automatic pacing out of this pass.
+
+### Verification of breath and appearance
+
+Seventeen unit tests passed. Desktop and 320 px Chromium checks covered generic-to-specific breath conversion, note persistence, synchronized appearance, the cue key and words-only rehearsal, and both print variants. Tagged notes are omitted from clean copies. Actual at-venue readability and phone Safari are still unverified.

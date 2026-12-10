@@ -1,11 +1,16 @@
 export const LIMIT = 18_000;
 export const MAX_LINES = 300;
+export const MAX_NOTE = 80;
 export const CUES = {
-  breath: { label: 'Breath', glyph: '/', hint: 'a place to take air' },
+  breath: { label: 'Breath', glyph: '/', hint: 'an unspecified breath' },
+  inhale: { label: 'Inhale', glyph: '[in]', hint: 'take air' },
+  exhale: { label: 'Exhale', glyph: '[out]', hint: 'release air' },
+  sigh: { label: 'Sigh', glyph: '[sigh]', hint: 'let the release be heard' },
   beat: { label: 'Beat', glyph: '·', hint: 'a short pause' },
-  hold: { label: 'Hold', glyph: '‖', hint: 'a longer silence' },
+  hold: { label: 'Hold', glyph: '‖', hint: 'a longer silence, not a held breath' },
   stress: { label: 'Stress', glyph: '˃', hint: 'give a word weight' }
 };
+export const BREATH_KINDS = ['breath', 'inhale', 'exhale', 'sigh'];
 export const tokens = line => line.match(/\s+|\S+/gu) ?? [];
 export const hasWord = token => typeof token === 'string' && /\S/u.test(token);
 export const keyFor = (line, word, kind) => `${line}:${word}:${kind}`;
@@ -29,6 +34,7 @@ export function parseBackup(value) {
       value.marks.length > LIMIT) throw new Error('Invalid AirMark backup');
   const counts = value.text.split('\n').map(l => tokens(l).filter(hasWord).length);
   const known = new Set();
+  const breathGaps = new Set();
   const marks = value.marks.map(m => {
     if (!m || typeof m.kind !== 'string' || !Object.hasOwn(CUES, m.kind) || !Number.isInteger(m.line) ||
         !Number.isInteger(m.word) || m.line < 0 || m.line >= counts.length ||
@@ -36,14 +42,34 @@ export function parseBackup(value) {
     const key = keyFor(m.line, m.word, m.kind);
     if (known.has(key)) throw new Error('Duplicate cue');
     known.add(key);
-    return { line: m.line, word: m.word, kind: m.kind };
+    const gap = m.line + ':' + m.word;
+    if (BREATH_KINDS.includes(m.kind)) {
+      if (breathGaps.has(gap)) throw new Error('More than one breath cue at a word');
+      breathGaps.add(gap);
+    }
+    if (m.note !== undefined && (typeof m.note !== 'string' || m.note.length > MAX_NOTE || /[\r\n]/u.test(m.note))) {
+      throw new Error('Invalid cue note');
+    }
+    const note = m.note?.trim();
+    return { line: m.line, word: m.word, kind: m.kind, ...(note ? { note } : {}) };
   });
   return { version: 1, title: value.title, text: value.text, marks };
 }
 export function toggleCue(piece, line, word, kind) {
-  const match = m => m.line === line && m.word === word && m.kind === kind;
-  return { ...piece, marks: piece.marks.some(match)
-    ? piece.marks.filter(m => !match(m)) : [...piece.marks, { line, word, kind }] };
+  const atWord = m => m.line === line && m.word === word;
+  const exact = m => atWord(m) && m.kind === kind;
+  if (piece.marks.some(exact)) return { ...piece, marks: piece.marks.filter(m => !exact(m)) };
+  const sibling = BREATH_KINDS.includes(kind)
+    ? piece.marks.find(m => atWord(m) && BREATH_KINDS.includes(m.kind)) : undefined;
+  const mark = { line, word, kind, ...(sibling?.note ? { note: sibling.note } : {}) };
+  return { ...piece, marks: [...piece.marks.filter(m => m !== sibling), mark] };
+}
+export function setCueNote(piece, line, word, kind, input) {
+  const note = input.replace(/[\r\n]/g, ' ').trim().slice(0, MAX_NOTE);
+  return { ...piece, marks: piece.marks.map(m => {
+    if (m.line !== line || m.word !== word || m.kind !== kind) return m;
+    return { line, word, kind, ...(note ? { note } : {}) };
+  }) };
 }
 export function revise(piece, title, rawText) {
   const text = rawText.replace(/\r\n?/g, '\n');

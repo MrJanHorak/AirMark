@@ -1,0 +1,34 @@
+# AirMark: product and build plan
+
+## The job
+
+Help a poet or rapper turn a finished draft into a page they can perform from. The first run should take less time than explaining the notation: load a short piece, mark a breath, a brief beat, a longer hold and a stressed word, rehearse, then print it.
+
+A breath is for the performer. A hold is for the listener. They get different marks even when they land in the same gap. The text is always the author's; cues are a separate layer.
+
+## Position and visual design
+
+Spokenword already offers deep performance annotation and rehearsal analysis on Apple devices. VoxMark handles detailed singer markup, and VoiceBend offers print-friendly browser breath marking. AirMark starts narrower: a lightweight browser score for spoken delivery with no account, mic, or automatic pacing.
+
+- **Identity:** a small air-stroke symbol, warm paper, near-black plum ink, and one brick-red accent. Serif for spoken text; compact sans/mono for cues and stage controls.
+- **Composition:** a document, not a dashboard. A cue rail sits alongside the score on wide screens; on phones it sits above the score. Rehearsal turns the room lights down and makes the text bigger.
+- **Print:** black on white, visible notation and a short legend, no chrome. Keep intentional line breaks; allow wrapping on small screens rather than clipping.
+- **Accessibility:** visible keyboard focus, arrow-key navigation within a line, readable cue labels in addition to marks, native controls and dialogs, no auto-scroll or animated timers.
+
+## First slice
+
+| Step | Scope | Acceptable when |
+| --- | --- | --- |
+| Draft | Sample or pasted text and title | Stanza spacing survives load and edit |
+| Score | Breath, beat, hold, stress; undo/redo | A gap cue and word emphasis can coexist; controls work without a mouse |
+| Rehearse | One stanza at a time; previous/next | The stage never advances by itself and returns to the score |
+| Keep it | Local autosave, editable backup, restore | Marks survive reload; a bad file leaves the current draft unchanged |
+| Take it | Clean or marked native browser print | Both print modes retain the words; only marked output has the cues |
+
+One working piece for now. Store the original lines separately from cues. Preserve unchanged lines only when their match is unambiguous (or the line structure has not changed); when an edited line's anchors are no longer trustworthy, clear its cues and tell the performer what to re-mark. Never migrate a cue by matching an isolated word.
+
+## Verification and later work
+
+Run model tests for spacing, cue toggling, edits and backup validation. Smoke-test desktop and narrow browser widths, adding cues with keyboard and mouse, reload persistence, backup/restore, stanza navigation and the print variants. Ask Jan to do one real read aloud before tuning feature scope or calling it stage-ready.
+
+Next, only if the workflow earns it: alternative delivery versions of one piece, a little piece library, and a text handoff from Versecraft. Defer recording, audio alignment, shared accounts, beat sync, AI suggestions and native apps. No hosted service or paid dependency is needed for this slice.

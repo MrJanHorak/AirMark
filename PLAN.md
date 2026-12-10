@@ -39,3 +39,15 @@ Next, only if the workflow earns it: alternative delivery versions of one piece,
 - Headless Chromium check passed at desktop and 390 px: keyboard and pointer marking, undo/redo, persistence across reload, backup and bad-file recovery, editing, rehearsal navigation and narrow-screen layout.
 - Generated both print variants with Chromium and checked that both contain the words and only the marked version includes the cue key and marks.
 - Still unverified: actual phone Safari, a physical printout, and a real read-through by a performer. Those are follow-up feedback, not requirements to run this prototype.
+
+
+## Notebook pass
+
+- Replace the dashboard-shaped score header and vertical controls with a ruled manuscript, a small piece index, and a compact cue strip. On narrow screens the library folds away and Print stays with the open poem.
+- Keep the static application; no account or cross-device sync. Treat storage as a local copy. Preserve the previous single draft on upgrade, isolate each piece’s markup, export a full library, and validate backup files before changing anything. Opening another piece clears undo history rather than applying an edit to the wrong poem.
+- Keep rehearsal navigation manual and stanza-based. An elapsed stopwatch and an optional silent visual pulse are separate aids, off by default. Estimate neither pace nor breath points automatically. Use elapsed time to place beats rather than counting repaint callbacks. No audio, no full-screen flashes.
+- Consider a setlist only after people regularly rehearse with more than one poem. For now switching poems is deliberate and happens in the library.
+
+### Verification of the notebook pass
+
+Eleven model tests passed. Desktop and 390 px Chromium runs checked single-piece migration, cue isolation, active-piece reload, cross-tab write protection, library export and restore, both print variants, timer pause and reset-on-exit, silent pulse, manual stanza changes and reduced-motion behavior. No device Safari or physical rehearsal was tested.

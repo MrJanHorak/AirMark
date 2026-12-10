@@ -3,6 +3,7 @@ import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, hasWord, keyFor, parseBackup, rev
 import { activePiece, addPiece, initialLibrary, libraryKey, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, openPiece, parseLibrary, readLibrary, replaceActive } from './library.mjs';
 import { mountPacing } from './pacing.mjs';
 import { mountAppearance } from './appearance.mjs';
+import { clampSpeed, DEFAULT_SCROLL_SPEED, mountPrompter } from './prompter.mjs';
 
 const $ = id => document.getElementById(id);
 let library = initialLibrary();
@@ -12,6 +13,7 @@ let selectedBreath = 'breath';
 let noteMode = false;
 let noteTarget = null;
 let wordsOnly = false;
+let rehearsalMode = 'teleprompter';
 let storageAvailable = true;
 let storageConflict = false;
 let lastStored = null;
@@ -23,6 +25,30 @@ const future = [];
 const selectors = new Map();
 const resetPacing = mountPacing($('stage'));
 mountAppearance();
+const scrollLabels = { ready: 'Start scrolling', running: 'Pause scrolling', paused: 'Resume scrolling', finished: 'Play again' };
+const scrollStates = { ready: 'Ready', running: 'Scrolling', paused: 'Paused', finished: 'End of poem' };
+const prompter = mountPrompter($('stage-reader'), phase => {
+  $('scroll-toggle').textContent = scrollLabels[phase];
+  $('scroll-status').textContent = scrollStates[phase];
+});
+const speedKey = 'airmark.scroll-speed.v1';
+let savedSpeed = DEFAULT_SCROLL_SPEED;
+try { savedSpeed = clampSpeed(localStorage.getItem(speedKey)); } catch {}
+function setScrollSpeed(value) {
+  const speed = clampSpeed(value);
+  prompter.setSpeed(speed);
+  $('scroll-speed').value = speed;
+  $('scroll-speed-value').textContent = speed;
+  $('scroll-speed').setAttribute('aria-valuetext', speed + ' of 10');
+}
+setScrollSpeed(savedSpeed);
+$('scroll-speed').oninput = event => {
+  const speed = clampSpeed(event.target.value);
+  setScrollSpeed(speed);
+  try { localStorage.setItem(speedKey, String(speed)); } catch {}
+};
+$('scroll-toggle').onclick = () => prompter.toggle();
+$('scroll-reset').onclick = () => { prompter.reset(); $('scroll-toggle').focus(); };
 
 try {
   lastStored = localStorage.getItem(libraryKey);
@@ -375,22 +401,30 @@ $('edit-form').onsubmit = event => {
   say(result.removed ? result.removed + (result.removed === 1 ? ' cue was' : ' cues were') +
     ' cleared on lines that could not be matched safely. Re-mark them or undo the edit.' : 'Score ready.');
 };
-function renderStanza({ top = true } = {}) {
+function renderRehearsal({ top = true } = {}) {
+  const reader = $('stage-reader');
+  const held = reader.scrollTop;
   const groups = stanzaGroups(piece.text);
+  const automatic = rehearsalMode === 'teleprompter';
+  reader.dataset.mode = rehearsalMode;
   $('stage-title').textContent = title();
-  $('stage-count').textContent = 'STANZA ' + (stanza + 1) + ' / ' + groups.length;
-  renderLines($('stage-lines'), groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage');
+  $('stage-count').textContent = automatic ? 'COMPLETE POEM' : 'STANZA ' + (stanza + 1) + ' / ' + groups.length;
+  renderLines($('stage-lines'), automatic ? lineIndices() : groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage');
   $('stage-clean').setAttribute('aria-pressed', String(wordsOnly));
   $('prev').disabled = stanza === 0;
   $('next').disabled = stanza >= groups.length - 1;
-  if (top) $('stage').scrollTop = 0;
+  $('auto-controls').hidden = !automatic;
+  $('manual-controls').hidden = automatic;
+  $('stage-mode').value = rehearsalMode;
+  prompter.resize();
+  reader.scrollTop = top ? 0 : held;
 }
 function moveStanza(delta) {
   const next = stanza + delta;
   if (next < 0 || next >= stanzaGroups(piece.text).length) return;
   const active = document.activeElement;
   stanza = next;
-  renderStanza();
+  renderRehearsal();
   if (active?.disabled) $(active.id === 'next' ? 'prev' : 'next').focus();
 }
 const legendEntries = [
@@ -405,21 +439,37 @@ for (const [kind, label] of legendEntries) {
   entry.append(legendGlyph(kind), el('span', '', label));
   $('legend-list').append(entry);
 }
-$('stage-clean').onclick = () => { wordsOnly = !wordsOnly; renderStanza({ top: false }); };
+$('stage-clean').onclick = () => {
+  prompter.pause();
+  wordsOnly = !wordsOnly;
+  renderRehearsal({ top: false });
+};
+$('stage-mode').onchange = event => {
+  prompter.reset();
+  rehearsalMode = event.target.value === 'manual' ? 'manual' : 'teleprompter';
+  renderRehearsal();
+};
 $('rehearse').onclick = () => {
   stanza = 0;
   wordsOnly = false;
   $('stage-key').open = false;
-  renderStanza();
+  rehearsalMode = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'manual' : 'teleprompter';
   $('stage').showModal();
-  $('close-stage').focus();
+  prompter.reset();
+  renderRehearsal();
+  $(rehearsalMode === 'teleprompter' ? 'scroll-toggle' : 'stage-reader').focus();
 };
 $('close-stage').onclick = () => $('stage').close();
-$('stage').addEventListener('close', resetPacing);
+$('stage').addEventListener('close', () => { prompter.reset(); resetPacing(); });
 $('prev').onclick = () => moveStanza(-1);
 $('next').onclick = () => moveStanza(1);
 $('stage').onkeydown = event => {
-  if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.target.closest('button,input,select,summary,textarea,a,[contenteditable=true]')) return;
+  if (rehearsalMode === 'teleprompter' && event.code === 'Space') {
+    event.preventDefault();
+    if (!event.repeat) prompter.toggle();
+  }
+  if (rehearsalMode === 'manual' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
     event.preventDefault(); moveStanza(event.key === 'ArrowLeft' ? -1 : 1);
   }
 };

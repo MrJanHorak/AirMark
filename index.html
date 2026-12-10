@@ -9,6 +9,8 @@
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
   <link rel="stylesheet" href="./appearance.css">
+  <link rel="stylesheet" href="./prompter.css">
+  <link rel="stylesheet" href="./print.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
@@ -118,6 +120,7 @@
       <label class="appearance-control"><span>Appearance</span><select id="appearance-stage"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <button id="close-stage" class="button button-outline" type="button">Back to score</button>
     </div>
+    <div class="stage-options">
     <details id="pacing" class="pacing">
       <summary>Pacing tools</summary>
       <p>Optional references. Neither tool moves the words.</p>
@@ -146,15 +149,31 @@
       <p>A hold is silence. Breathe naturally.</p>
       <button id="stage-clean" type="button" class="notebook-link" aria-pressed="false">Words only</button>
     </details>
+    </div>
+    <div id="stage-reader" class="stage-reader" tabindex="0" role="region" aria-label="Poem text" data-mode="teleprompter">
     <div class="stage-inner">
       <h2 id="stage-title"></h2>
       <p id="stage-count" aria-live="polite" class="eyebrow"></p>
       <div id="stage-lines" class="stage-lines"></div>
     </div>
-    <div class="stage-nav">
-      <button id="prev" class="button button-outline" type="button">← Previous</button>
-      <button id="next" class="button button-outline" type="button">Next →</button>
     </div>
+    <footer class="stage-controls">
+      <label class="mode-control" for="stage-mode">Mode
+        <select id="stage-mode"><option value="teleprompter">Teleprompter</option><option value="manual">Manual stanzas</option></select>
+      </label>
+      <div id="auto-controls" class="auto-controls">
+        <button id="scroll-toggle" class="button button-outline" type="button">Start scrolling</button>
+        <label class="scroll-speed" for="scroll-speed">Speed <span id="scroll-speed-value" aria-hidden="true">4</span>
+          <input id="scroll-speed" type="range" min="1" max="10" value="4">
+        </label>
+        <button id="scroll-reset" type="button" class="notebook-link">Back to start</button>
+        <span id="scroll-status" class="scroll-status" role="status">Ready</span>
+      </div>
+      <div id="manual-controls" class="stage-nav" hidden>
+        <button id="prev" class="button button-outline" type="button">← Previous</button>
+        <button id="next" class="button button-outline" type="button">Next →</button>
+      </div>
+    </footer>
   </dialog>
   <article id="paper-copy" class="paper-copy" aria-hidden="true"></article>
   <footer class="site-footer"><span>AirMark / rehearsal notebook</span><span>No uploads. Just words.</span></footer>

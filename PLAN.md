@@ -63,3 +63,14 @@ Eleven model tests passed. Desktop and 390 px Chromium runs checked single-piece
 ### Verification of breath and appearance
 
 Seventeen unit tests passed. Desktop and 320 px Chromium checks covered generic-to-specific breath conversion, note persistence, synchronized appearance, the cue key and words-only rehearsal, and both print variants. Tagged notes are omitted from clean copies. Actual at-venue readability and phone Safari are still unverified.
+
+
+## Print and hands-free pass
+
+- Print both variants on paged media with explicit insets, monochrome typography, and intact poem lines. Respect the selected paper size. A browser or printer can control its own margin settings; retain a small paper padding as a fallback.
+- Default to the full-poem teleprompter but wait for an explicit Start. Offer speed, pause, replay, and back-to-start. Keep manual stanzas available and choose that mode initially for reduced motion. Scrolling stops at the end or when rehearsal closes; manually scrolling the text or leaving the tab pauses it. The timer, visual beat, cues, and clean-copy printing remain independent.
+- Tune speed and type from a real reading before considering voice-following or a separate setlist mode.
+
+### Verification of print and hands-free mode
+
+Twenty unit tests passed. Desktop and 320 px Chromium checks covered explicit start, pause and manual repositioning, speed changes, stopping at the end, replay, and the reduced-motion manual default. Printed clean and marked PDFs on Letter and A4, including continuation pages from a 140-line piece; checked text bounds and line preservation. A forced zero-page-margin simulation retained an internal inset in Chromium. A physical printer and device Safari/Firefox print dialogs are unverified.

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="A quiet rehearsal page for spoken words. Mark breaths, beats and emphasis without uploading your draft.">
-  <meta name="theme-color" content="#f5f0e5">
+  <meta name="theme-color" content="#eeeae0">
   <title>AirMark · A rehearsal page for spoken words</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
@@ -13,47 +13,53 @@
 <body>
   <header class="masthead">
     <a class="wordmark" href="./" aria-label="AirMark home"><img src="./mark.svg" width="36" height="36" alt="">AirMark<span class="wordmark-period">.</span></a>
-    <p>A rehearsal page for spoken words</p>
-    <button id="new" class="button button-outline" type="button">New piece <span aria-hidden="true">+</span></button>
+    <p>THE SPOKEN-WORD NOTEBOOK</p>
+    <button id="library-toggle" class="notebook-link" type="button" aria-controls="library-panel" aria-expanded="false">Library</button>
+    <button id="print" class="notebook-link print-command" type="button">Print</button>
+    <button id="rehearse" class="button button-primary" type="button">Rehearse <span aria-hidden="true">→</span></button>
   </header>
-  <main class="workbench" aria-labelledby="piece-title">
-    <header class="bench-head">
-      <div>
-        <p class="eyebrow"><span class="live-dot"></span> THE PERFORMANCE SCORE</p>
-        <h1 id="piece-title">The porch light</h1>
-        <p id="piece-meta" class="piece-meta"></p>
+  <div class="notebook">
+    <aside id="library-panel" class="library-rail" aria-labelledby="library-title">
+      <div class="library-head">
+        <h2 id="library-title">Pieces</h2>
+        <span id="piece-count" class="eyebrow"></span>
       </div>
-      <div class="top-actions">
-        <button id="edit" class="button button-outline" type="button">Edit words</button>
-        <button id="rehearse" class="button button-primary" type="button">Rehearse <span aria-hidden="true">→</span></button>
-      </div>
-    </header>
-    <div class="bench-grid">
-      <aside class="cue-rail" aria-label="Cue tools">
-        <h2>Cue key</h2>
-        <p>Pick a cue, then choose a word on the page.</p>
-        <div id="palette" class="palette" role="group" aria-label="Choose a cue"></div>
-        <div class="history" role="group" aria-label="Editing history">
-          <button id="undo" type="button" class="text-button">Undo</button>
-          <button id="redo" type="button" class="text-button">Redo</button>
-        </div>
-      </aside>
-      <section class="sheet" aria-label="Mark up your piece">
-        <header class="sheet-head"><span class="eyebrow">MARKED COPY</span><span id="save-status">On this browser</span></header>
-        <div id="score" class="score"></div>
-        <p class="keyboard-hint">Arrow keys move within a line. Enter or Space places or removes the selected cue.</p>
-      </section>
-    </div>
-    <div class="workbench-foot">
-      <p id="notice" role="status" aria-live="polite"></p>
-      <div class="file-actions">
-        <button id="backup" type="button" class="text-button">Back up</button>
-        <button id="restore" type="button" class="text-button">Restore</button>
+      <nav id="piece-index" aria-label="Saved pieces"></nav>
+      <button id="new" class="notebook-link new-piece" type="button"><span aria-hidden="true">＋</span> New piece</button>
+      <details class="library-files">
+        <summary>Library tools</summary>
+        <button id="backup" type="button" class="text-button">Export all</button>
+        <button id="restore" type="button" class="text-button">Import or restore</button>
+        <button id="backup-piece" type="button" class="text-button">Export open piece</button>
         <input id="backup-input" type="file" accept=".json,application/json" hidden>
-        <button id="print" type="button" class="text-button">Print options →</button>
+      </details>
+      <p class="library-note">Saved in this browser.<br>Back up before clearing site data.</p>
+    </aside>
+    <main class="folio" aria-labelledby="piece-title">
+      <div class="folio-top">
+        <p class="eyebrow folio-label">PERFORMANCE COPY</p>
+        <button id="edit" class="notebook-link edit-command" type="button">Edit words</button>
       </div>
-    </div>
-  </main>
+      <h1 id="piece-title" tabindex="-1">The porch light</h1>
+      <p id="piece-meta" class="piece-meta"></p>
+      <section class="markup" aria-label="Cue tools">
+        <div class="markup-bar">
+          <h2>Mark</h2>
+          <div id="palette" class="palette" role="group" aria-label="Choose a cue"></div>
+          <div class="history" role="group" aria-label="Editing history">
+            <button id="undo" type="button" class="text-button">Undo</button>
+            <button id="redo" type="button" class="text-button">Redo</button>
+          </div>
+        </div>
+        <p id="cue-hint" class="keyboard-hint">Choose a cue, then a word. Arrow keys move within a line; Enter or Space applies the cue.</p>
+      </section>
+      <div id="score" class="score" aria-label="Marked manuscript"></div>
+      <div class="folio-status">
+        <p id="notice" role="status" aria-live="polite"></p>
+        <span id="save-status">On this browser</span>
+      </div>
+    </main>
+  </div>
 
   <dialog id="edit-dialog" aria-labelledby="edit-heading">
     <form id="edit-form">
@@ -86,8 +92,34 @@
   <dialog id="stage" aria-labelledby="stage-title" class="stage">
     <div class="stage-top">
       <p class="eyebrow">AIRMARK / REHEARSAL</p>
+      <div id="pacing-dock" class="pacing-dock" hidden>
+        <span id="dock-time" aria-hidden="true"></span>
+        <span id="dock-beat" aria-hidden="true"></span>
+      </div>
       <button id="close-stage" class="button button-outline" type="button">Back to score</button>
     </div>
+    <details id="pacing" class="pacing">
+      <summary>Pacing tools</summary>
+      <p>Optional references. Neither tool moves the words.</p>
+      <div class="pacing-controls">
+        <section class="pacing-tool" aria-labelledby="timer-title">
+          <h3 id="timer-title">Elapsed time</h3>
+          <output id="timer-display" role="timer" aria-live="off">00:00</output>
+          <div class="pace-actions">
+            <button id="timer-toggle" class="button button-outline" type="button">Start timer</button>
+            <button id="timer-reset" class="notebook-link" type="button">Reset timer</button>
+          </div>
+        </section>
+        <section class="pacing-tool" aria-labelledby="pulse-title">
+          <h3 id="pulse-title">Visual pulse</h3>
+          <div class="pulse-track" aria-hidden="true"><span class="pulse-dot">1</span><span class="pulse-dot">2</span><span class="pulse-dot">3</span><span class="pulse-dot">4</span></div>
+          <div class="pace-actions">
+            <label for="tempo">BPM</label><input id="tempo" type="number" min="40" max="160" step="1" value="72" inputmode="numeric">
+            <button id="pulse-toggle" class="button button-outline" type="button" aria-pressed="false">Pulse <span id="pulse-state" aria-hidden="true">Off</span></button>
+          </div>
+        </section>
+      </div>
+    </details>
     <div class="stage-inner">
       <h2 id="stage-title"></h2>
       <p id="stage-count" aria-live="polite" class="eyebrow"></p>
@@ -99,6 +131,6 @@
     </div>
   </dialog>
   <article id="paper-copy" class="paper-copy" aria-hidden="true"></article>
-  <footer class="site-footer"><span>AirMark</span> <span>Make room for the words.</span></footer>
+  <footer class="site-footer"><span>AirMark / rehearsal notebook</span><span>No uploads. Just words.</span></footer>
 </body>
 </html>

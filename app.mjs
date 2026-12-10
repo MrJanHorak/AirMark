@@ -1,22 +1,37 @@
-import { CUES, LIMIT, MAX_LINES, hasWord, keyFor, parseBackup, revise, sample, stanzaGroups, tokens, toggleCue, validText } from './model.mjs';
+import { CUES, LIMIT, MAX_LINES, hasWord, keyFor, parseBackup, revise, stanzaGroups, tokens, toggleCue, validText } from './model.mjs';
+
+import { activePiece, addPiece, initialLibrary, libraryKey, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, openPiece, parseLibrary, readLibrary, replaceActive } from './library.mjs';
+import { mountPacing } from './pacing.mjs';
 
 const $ = id => document.getElementById(id);
-const STORE = 'airmark.working-piece.v1';
-let piece = sample;
+let library = initialLibrary();
+let piece = activePiece(library);
 let currentCue = 'breath';
 let storageAvailable = true;
+let storageConflict = false;
+let lastStored = null;
 let openingNotice = '';
 let mode = 'edit';
 let stanza = 0;
 const past = [];
 const future = [];
 const selectors = new Map();
+const resetPacing = mountPacing($('stage'));
 
 try {
-  const saved = localStorage.getItem(STORE);
-  if (saved !== null) {
-    try { piece = parseBackup(JSON.parse(saved)); }
-    catch { openingNotice = 'The saved piece could not be opened. You can restore a backup.'; }
+  lastStored = localStorage.getItem(libraryKey);
+  try {
+    const saved = readLibrary(localStorage);
+    library = saved.library;
+    piece = activePiece(library);
+    if (saved.migrated) {
+      persist();
+      openingNotice = 'Your earlier piece is now in the library.';
+    }
+  } catch {
+    openingNotice = 'The saved library could not be opened. You can restore a backup.';
+    // Don't overwrite an unreadable library just because the sample is open.
+    if (lastStored !== null) storageConflict = true;
   }
 } catch { storageAvailable = false; }
 
@@ -29,10 +44,19 @@ function el(name, classes, text) {
 function say(message) { $('notice').textContent = message; }
 function cueCount() { return piece.marks.length; }
 function title() { return piece.title || 'Untitled piece'; }
-function persist() {
+function persist({ replaceStored = false } = {}) {
+  library = replaceActive(library, piece);
   try {
-    localStorage.setItem(STORE, JSON.stringify(piece));
+    const saved = localStorage.getItem(libraryKey);
+    if (!replaceStored && (storageConflict || saved !== lastStored)) {
+      storageConflict = true;
+      return;
+    }
+    const next = JSON.stringify(library);
+    localStorage.setItem(libraryKey, next);
+    lastStored = next;
     storageAvailable = true;
+    storageConflict = false;
   } catch { storageAvailable = false; }
 }
 function remember(next) {
@@ -42,6 +66,49 @@ function remember(next) {
   future.length = 0;
   persist();
 }
+function swap(next, { replaceStored = false } = {}) {
+  library = next;
+  piece = activePiece(library);
+  past.length = 0;
+  future.length = 0;
+  persist({ replaceStored });
+}
+function makeId() {
+  const values = crypto.getRandomValues(new Uint32Array(2));
+  return 'piece-' + Array.from(values, n => n.toString(16).padStart(8, '0')).join('');
+}
+function labelFor(entry) { return entry.piece.title || 'Untitled piece'; }
+function renderLibrary() {
+  $('piece-count').textContent = String(library.pieces.length).padStart(2, '0');
+  const list = $('piece-index');
+  const curr = document.activeElement?.dataset.piece;
+  list.replaceChildren(...library.pieces.map((entry, index) => {
+    const button = el('button', 'piece-link');
+    button.type = 'button';
+    button.dataset.piece = entry.id;
+    if (entry.id === library.activeId) button.setAttribute('aria-current', 'true');
+    const serial = el('span', 'piece-no', String(index + 1).padStart(2, '0'));
+    serial.setAttribute('aria-hidden', 'true');
+    button.append(serial, el('span', '', labelFor(entry)));
+    button.onclick = () => {
+      if (entry.id !== library.activeId) swap(openPiece(library, entry.id));
+      closeLibrary();
+      updateEditor();
+      $('piece-title').focus();
+      say('Opened ' + labelFor(entry) + '.');
+    };
+    return button;
+  }));
+  if (curr) Array.from(list.children).find(button => button.dataset.piece === curr)?.focus();
+}
+function closeLibrary() {
+  $('library-panel').classList.remove('is-open');
+  $('library-toggle').setAttribute('aria-expanded', 'false');
+}
+$('library-toggle').onclick = () => {
+  const opened = $('library-panel').classList.toggle('is-open');
+  $('library-toggle').setAttribute('aria-expanded', String(opened));
+};
 
 for (const [kind, { label, glyph, hint }] of Object.entries(CUES)) {
   const button = el('button', 'cue-button');
@@ -131,7 +198,9 @@ function updateEditor(focus) {
   const groups = stanzaGroups(piece.text).length;
   $('piece-meta').textContent = groups + (groups === 1 ? ' stanza' : ' stanzas') + '  /  ' +
     cueCount() + (cueCount() === 1 ? ' cue' : ' cues');
-  $('save-status').textContent = storageAvailable ? 'On this browser' : 'Not saved · back up to keep';
+  $('save-status').textContent = storageConflict ? 'Save paused · export to keep edits'
+    : storageAvailable ? 'On this browser' : 'Not saved · export to keep edits';
+  renderLibrary();
   selectors.clear();
   renderLines($('score'), lines, 'editor');
   $('undo').disabled = past.length === 0;
@@ -161,6 +230,10 @@ $('redo').onclick = () => {
   say('Change restored.');
 };
 function openDraft(which) {
+  if (which === 'new' && library.pieces.length >= MAX_PIECES) {
+    say('The notebook can hold up to ' + MAX_PIECES + ' pieces. Export your library before changing it.');
+    return;
+  }
   mode = which;
   const editing = which === 'edit';
   $('edit-heading').textContent = editing ? 'Edit words' : 'New piece';
@@ -168,7 +241,7 @@ function openDraft(which) {
   $('draft-text').value = editing ? piece.text : '';
   $('edit-note').textContent = editing
     ? 'Changed lines or repeated lines whose cues can’t be safely placed may lose their marks. You can undo the edit.'
-    : 'This replaces the open piece. Back up the current one first if you want to keep it.';
+    : 'Your other pieces stay in the library.';
   $('edit-error').textContent = '';
   $('edit-dialog').showModal();
   $(editing ? 'draft-text' : 'draft-title').focus();
@@ -187,9 +260,12 @@ $('edit-form').onsubmit = event => {
   const editing = mode === 'edit';
   const result = editing ? revise(piece, newTitle, text) :
     { piece: { version: 1, title: newTitle, text, marks: [] }, removed: 0 };
-  remember(result.piece);
+  if (editing) remember(result.piece);
+  else swap(addPiece(library, makeId(), result.piece));
   $('edit-dialog').close();
+  closeLibrary();
   updateEditor();
+  if (!editing) $('piece-title').focus();
   say(result.removed ? result.removed + (result.removed === 1 ? ' cue was' : ' cues were') +
     ' cleared on lines that could not be matched safely. Re-mark them or undo the edit.' : 'Score ready.');
 };
@@ -217,6 +293,7 @@ $('rehearse').onclick = () => {
   $('close-stage').focus();
 };
 $('close-stage').onclick = () => $('stage').close();
+$('stage').addEventListener('close', resetPacing);
 $('prev').onclick = () => moveStanza(-1);
 $('next').onclick = () => moveStanza(1);
 $('stage').onkeydown = event => {
@@ -225,16 +302,24 @@ $('stage').onkeydown = event => {
   }
 };
 
-$('backup').onclick = () => {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(piece, null, 2)], { type: 'application/json' }));
+function download(value, name) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
   const link = el('a');
   link.href = url;
-  link.download = (title().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'airmark') + '.airmark.json';
+  link.download = name;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
-  say('Backup download started.');
+}
+$('backup').onclick = () => {
+  download(library, 'AirMark-library.airmark.json');
+  say('Library export started.');
+};
+$('backup-piece').onclick = () => {
+  const name = title().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'airmark';
+  download(piece, name + '.airmark.json');
+  say('Piece export started.');
 };
 $('restore').onclick = () => $('backup-input').click();
 $('backup-input').onchange = async event => {
@@ -243,13 +328,33 @@ $('backup-input').onchange = async event => {
   input.value = '';
   if (!file) return;
   try {
-    if (file.size > 2_000_000) throw new Error('Too large');
-    const loaded = parseBackup(JSON.parse(await file.text()));
-    remember(loaded);
+    if (file.size > MAX_FILE_BYTES) throw new Error('Too large');
+    const record = JSON.parse(await file.text());
+    if (record?.kind === LIBRARY_TAG) {
+      const loaded = parseLibrary(record);
+      if (!window.confirm('Replace this browser’s AirMark library with the backup? Cancel to export your current library first.')) return;
+      swap(loaded, { replaceStored: true });
+      say('Library restored.');
+    } else {
+      const loaded = parseBackup(record);
+      if (library.pieces.length >= MAX_PIECES) {
+        say('This notebook is full. Export it before restoring a different library.');
+        return;
+      }
+      swap(addPiece(library, makeId(), loaded));
+      say('Piece added to your library.');
+    }
+    closeLibrary();
     updateEditor();
-    say('Backup restored. Undo brings back the previous piece.');
-  } catch { say('Could not restore that AirMark backup. Your current piece is unchanged.'); }
+    $('piece-title').focus();
+  } catch { say('Could not read that AirMark backup. Your library is unchanged.'); }
 };
+window.addEventListener('storage', event => {
+  if (event.key !== libraryKey && event.key !== null) return;
+  storageConflict = true;
+  $('save-status').textContent = 'Save paused · export to keep edits';
+  say('The library changed in another tab. Reload for the latest copy, or export first to keep edits from this tab.');
+});
 function printPiece(marked) {
   $('print-dialog').close();
   const heading = el('h1', '', title());

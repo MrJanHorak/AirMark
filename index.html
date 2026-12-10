@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A quiet rehearsal page for spoken words. Mark breaths, beats and emphasis without uploading your draft.">
+  <meta name="theme-color" content="#f5f0e5">
+  <title>AirMark · A rehearsal page for spoken words</title>
+  <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="wordmark" href="./" aria-label="AirMark home"><img src="./mark.svg" width="36" height="36" alt="">AirMark<span class="wordmark-period">.</span></a>
+    <p>A rehearsal page for spoken words</p>
+    <button id="new" class="button button-outline" type="button">New piece <span aria-hidden="true">+</span></button>
+  </header>
+  <main class="workbench" aria-labelledby="piece-title">
+    <header class="bench-head">
+      <div>
+        <p class="eyebrow"><span class="live-dot"></span> THE PERFORMANCE SCORE</p>
+        <h1 id="piece-title">The porch light</h1>
+        <p id="piece-meta" class="piece-meta"></p>
+      </div>
+      <div class="top-actions">
+        <button id="edit" class="button button-outline" type="button">Edit words</button>
+        <button id="rehearse" class="button button-primary" type="button">Rehearse <span aria-hidden="true">→</span></button>
+      </div>
+    </header>
+    <div class="bench-grid">
+      <aside class="cue-rail" aria-label="Cue tools">
+        <h2>Cue key</h2>
+        <p>Pick a cue, then choose a word on the page.</p>
+        <div id="palette" class="palette" role="group" aria-label="Choose a cue"></div>
+        <div class="history" role="group" aria-label="Editing history">
+          <button id="undo" type="button" class="text-button">Undo</button>
+          <button id="redo" type="button" class="text-button">Redo</button>
+        </div>
+      </aside>
+      <section class="sheet" aria-label="Mark up your piece">
+        <header class="sheet-head"><span class="eyebrow">MARKED COPY</span><span id="save-status">On this browser</span></header>
+        <div id="score" class="score"></div>
+        <p class="keyboard-hint">Arrow keys move within a line. Enter or Space places or removes the selected cue.</p>
+      </section>
+    </div>
+    <div class="workbench-foot">
+      <p id="notice" role="status" aria-live="polite"></p>
+      <div class="file-actions">
+        <button id="backup" type="button" class="text-button">Back up</button>
+        <button id="restore" type="button" class="text-button">Restore</button>
+        <input id="backup-input" type="file" accept=".json,application/json" hidden>
+        <button id="print" type="button" class="text-button">Print options →</button>
+      </div>
+    </div>
+  </main>
+
+  <dialog id="edit-dialog" aria-labelledby="edit-heading">
+    <form id="edit-form">
+      <h2 id="edit-heading">Edit words</h2>
+      <label for="draft-title">Title</label>
+      <input id="draft-title" maxlength="100" placeholder="Untitled piece">
+      <label for="draft-text">Poem or verse</label>
+      <textarea id="draft-text" spellcheck="false" rows="9" maxlength="18000" required></textarea>
+      <p id="edit-note">Editing a line may clear its cues. Unchanged, unambiguous lines keep theirs.</p>
+      <p id="edit-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="cancel-edit" type="button" class="button button-outline">Cancel</button>
+        <button type="submit" class="button button-primary">Open score</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="print-dialog" aria-labelledby="print-heading">
+    <div class="dialog-body">
+      <h2 id="print-heading">Take the words with you</h2>
+      <p>Print a marked copy with the cue key or just the words. You can also save a PDF in your browser’s print dialog.</p>
+      <div class="dialog-actions">
+        <button id="cancel-print" type="button" class="text-button">Cancel</button>
+        <button id="print-clean" type="button" class="button button-outline">Clean copy</button>
+        <button id="print-marked" type="button" class="button button-primary">Marked copy</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="stage" aria-labelledby="stage-title" class="stage">
+    <div class="stage-top">
+      <p class="eyebrow">AIRMARK / REHEARSAL</p>
+      <button id="close-stage" class="button button-outline" type="button">Back to score</button>
+    </div>
+    <div class="stage-inner">
+      <h2 id="stage-title"></h2>
+      <p id="stage-count" aria-live="polite" class="eyebrow"></p>
+      <div id="stage-lines" class="stage-lines"></div>
+    </div>
+    <div class="stage-nav">
+      <button id="prev" class="button button-outline" type="button">← Previous</button>
+      <button id="next" class="button button-outline" type="button">Next →</button>
+    </div>
+  </dialog>
+  <article id="paper-copy" class="paper-copy" aria-hidden="true"></article>
+  <footer class="site-footer"><span>AirMark</span> <span>Make room for the words.</span></footer>
+</body>
+</html>

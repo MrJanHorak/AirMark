@@ -8,7 +8,7 @@ A breath is for the performer. A hold is for the listener. They get different ma
 
 ## Position and visual design
 
-Spokenword already offers deep performance annotation and rehearsal analysis on Apple devices. VoxMark handles detailed singer markup, and VoiceBend offers print-friendly browser breath marking. AirMark starts narrower: a lightweight browser score for spoken delivery with no account, mic, or automatic pacing.
+[Spokenword](https://skillsofthefuture.org.au/development/spokenword) already offers deep performance annotation and rehearsal analysis on Apple devices. [VoxMark](https://apps.apple.com/us/app/voxmark-voice-lyrics-cues/id6760473103) handles detailed singer markup, and [VoiceBend](https://www.voicebend.com/breath-mark-editor/) offers print-friendly browser breath marking. AirMark starts narrower: a lightweight browser score for spoken delivery with no account, mic, or automatic pacing.
 
 - **Identity:** a small air-stroke symbol, warm paper, near-black plum ink, and one brick-red accent. Serif for spoken text; compact sans/mono for cues and stage controls.
 - **Composition:** a document, not a dashboard. A cue rail sits alongside the score on wide screens; on phones it sits above the score. Rehearsal turns the room lights down and makes the text bigger.
@@ -32,3 +32,10 @@ One working piece for now. Store the original lines separately from cues. Preser
 Run model tests for spacing, cue toggling, edits and backup validation. Smoke-test desktop and narrow browser widths, adding cues with keyboard and mouse, reload persistence, backup/restore, stanza navigation and the print variants. Ask Jan to do one real read aloud before tuning feature scope or calling it stage-ready.
 
 Next, only if the workflow earns it: alternative delivery versions of one piece, a little piece library, and a text handoff from Versecraft. Defer recording, audio alignment, shared accounts, beat sync, AI suggestions and native apps. No hosted service or paid dependency is needed for this slice.
+
+## Prototype verification
+
+- Six model tests passed: whitespace and stanza boundaries, cue independence, conservative remapping, and backup validation.
+- Headless Chromium check passed at desktop and 390 px: keyboard and pointer marking, undo/redo, persistence across reload, backup and bad-file recovery, editing, rehearsal navigation and narrow-screen layout.
+- Generated both print variants with Chromium and checked that both contain the words and only the marked version includes the cue key and marks.
+- Still unverified: actual phone Safari, a physical printout, and a real read-through by a performer. Those are follow-up feedback, not requirements to run this prototype.

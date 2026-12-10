@@ -1,0 +1,104 @@
+/* A night notebook uses the same warm stock and iron-red accents,
+   translated to a muted evergreen surface. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --field: #171c19;
+  --paper: #212a24;
+  --ink: #f3ead6;
+  --quiet: #bec7b7;
+  --rule: #59685d;
+  --accent: #ffb59c;
+  --accent-wash: #493632;
+}
+[data-theme="dark"] .button-primary:hover {
+  background: #e6d9bd;
+}
+
+.stage {
+  --stage-rule: #8c9b8c;
+  --stage-accent: #ffb59c;
+  --stage-muted: #d3ddce;
+  --stage-hover: #35453a;
+}
+[data-theme="dark"] .stage {
+  color-scheme: dark;
+}
+[data-theme="light"] .stage {
+  color-scheme: light;
+  --night: #f7f2e6;
+  --night-ink: #222c26;
+  --stage-rule: #776e5e;
+  --stage-accent: #8b3c23;
+  --stage-muted: #555d54;
+  --stage-hover: #ece3d1;
+}
+.stage .eyebrow, .stage .cue-mark, .stage .pacing-dock,
+.stage .notebook-link:hover { color: var(--stage-accent); }
+.stage :focus-visible { outline-color: var(--stage-accent); }
+.stage .button-outline, .stage #tempo, .stage .pulse-dot { border-color: var(--stage-rule); }
+.stage .button-outline:hover:not(:disabled) { background: var(--stage-hover); }
+.stage .pacing { border-color: var(--stage-rule); }
+.stage .pacing > p, .stage .pacing-tool h3, .stage .pulse-dot { color: var(--stage-muted); }
+.stage .pulse-dot.is-beat {
+  outline-color: var(--stage-accent);
+  border-color: var(--stage-accent);
+  color: var(--stage-accent);
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage .pulse-dot.is-beat {
+    outline: none;
+    border-color: var(--stage-rule);
+    color: var(--stage-muted);
+  }
+}
+
+.appearance-control {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  white-space: nowrap;
+  font: .72rem var(--mono);
+  color: var(--quiet);
+}
+.appearance-control select {
+  max-inline-size: 7em;
+  min-block-size: 36px;
+  padding: 3px 4px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font: .78rem var(--sans);
+}
+.stage .appearance-control { color: var(--stage-muted); }
+.stage .appearance-control select {
+  border-color: var(--stage-rule);
+  background: var(--night);
+  color: var(--night-ink);
+}
+@media (max-width: 700px) {
+  .masthead { flex-wrap: wrap; row-gap: 4px; padding-block: 4px; }
+  .appearance-control { position: relative; }
+  .appearance-control > span {
+    position: absolute;
+    block-size: 1px;
+    inline-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@media print {
+  html[data-theme], html[data-theme] body {
+    color-scheme: light;
+    color: #000;
+    background: #fff;
+    --ink: #000;
+    --paper: #fff;
+    --field: #fff;
+    --quiet: #000;
+    --accent: #000;
+    --accent-wash: #fff;
+  }
+}

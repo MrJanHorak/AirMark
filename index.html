@@ -8,12 +8,14 @@
   <title>AirMark · A rehearsal page for spoken words</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./appearance.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
   <header class="masthead">
     <a class="wordmark" href="./" aria-label="AirMark home"><img src="./mark.svg" width="36" height="36" alt="">AirMark<span class="wordmark-period">.</span></a>
     <p>THE SPOKEN-WORD NOTEBOOK</p>
+    <label class="appearance-control"><span>Appearance</span><select id="appearance-editor"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
     <button id="library-toggle" class="notebook-link" type="button" aria-controls="library-panel" aria-expanded="false">Library</button>
     <button id="print" class="notebook-link print-command" type="button">Print</button>
     <button id="rehearse" class="button button-primary" type="button">Rehearse <span aria-hidden="true">→</span></button>
@@ -47,6 +49,7 @@
           <h2>Mark</h2>
           <div id="palette" class="palette" role="group" aria-label="Choose a cue"></div>
           <div class="history" role="group" aria-label="Editing history">
+            <button id="cue-note-mode" type="button" class="text-button" aria-pressed="false">Cue note</button>
             <button id="undo" type="button" class="text-button">Undo</button>
             <button id="redo" type="button" class="text-button">Redo</button>
           </div>
@@ -77,6 +80,22 @@
     </form>
   </dialog>
 
+  <dialog id="cue-dialog" aria-labelledby="cue-note-title">
+    <form id="cue-form" class="dialog-body">
+      <h2 id="cue-note-title">Cue note</h2>
+      <p id="cue-note-word"></p>
+      <label for="cue-note-kind">Cue</label>
+      <select id="cue-note-kind"></select>
+      <label for="cue-note-text">Delivery note</label>
+      <input id="cue-note-text" maxlength="80" placeholder="e.g. barely audible">
+      <p>Leave blank to remove the note. The cue stays in place.</p>
+      <div class="dialog-actions">
+        <button id="cancel-cue-note" type="button" class="button button-outline">Cancel</button>
+        <button type="submit" class="button button-primary">Save note</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="print-dialog" aria-labelledby="print-heading">
     <div class="dialog-body">
       <h2 id="print-heading">Take the words with you</h2>
@@ -96,6 +115,7 @@
         <span id="dock-time" aria-hidden="true"></span>
         <span id="dock-beat" aria-hidden="true"></span>
       </div>
+      <label class="appearance-control"><span>Appearance</span><select id="appearance-stage"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <button id="close-stage" class="button button-outline" type="button">Back to score</button>
     </div>
     <details id="pacing" class="pacing">
@@ -119,6 +139,12 @@
           </div>
         </section>
       </div>
+    </details>
+    <details id="stage-key" class="stage-key">
+      <summary>Cue key</summary>
+      <ul id="legend-list" class="legend-list"></ul>
+      <p>A hold is silence. Breathe naturally.</p>
+      <button id="stage-clean" type="button" class="notebook-link" aria-pressed="false">Words only</button>
     </details>
     <div class="stage-inner">
       <h2 id="stage-title"></h2>

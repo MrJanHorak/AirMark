@@ -1,8 +1,9 @@
 // Keeps AirMark usable with no signal, e.g. at a venue. Bump VERSION when any file changes.
-const VERSION = 'airmark-2';
+const VERSION = 'airmark-3';
 const FILES = [
   './', './index.html', './styles.css', './app.mjs', './model.mjs', './library.mjs',
-  './pacing.mjs', './prompter.mjs', './appearance.mjs', './mark.svg', './manifest.webmanifest',
+  './pacing.mjs', './prompter.mjs', './appearance.mjs', './dom.mjs', './render.mjs',
+  './stage.mjs', './print.mjs', './mark.svg', './manifest.webmanifest',
   './fonts/atkinson-hyperlegible-latin-400-normal.woff2',
   './fonts/atkinson-hyperlegible-latin-700-normal.woff2',
   './fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2',

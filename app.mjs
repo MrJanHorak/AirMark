@@ -1,97 +1,26 @@
-import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, estimateSeconds, formatDuration, hasWord, keyFor, parseBackup, revise, setCueNote, stanzaGroups, tokens, toggleCue, validText, wordCount } from './model.mjs';
-
+import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, estimateSeconds, formatDuration, parseBackup, revise, setCueNote, stanzaGroups, toggleCue, validText } from './model.mjs';
 import { activePiece, addPiece, initialLibrary, libraryKey, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
-import { mountPacing } from './pacing.mjs';
 import { mountAppearance } from './appearance.mjs';
-import { clampWpm, DEFAULT_WPM, mountPrompter } from './prompter.mjs';
+import { $, el } from './dom.mjs';
+import { lineIndices, renderLines } from './render.mjs';
+import { mountStage } from './stage.mjs';
+import { mountPrint } from './print.mjs';
 
-const $ = id => document.getElementById(id);
 let library = initialLibrary();
 let piece = activePiece(library);
 let currentCue = 'breath';
 let selectedBreath = 'breath';
 let noteMode = false;
 let noteTarget = null;
-let wordsOnly = false;
-let rehearsalMode = 'teleprompter';
 let storageAvailable = true;
 let storageConflict = false;
 let lastStored = null;
 let openingNotice = '';
 let mode = 'edit';
-let stanza = 0;
 const past = [];
 const future = [];
 const selectors = new Map();
-const resetPacing = mountPacing($('stage'));
 mountAppearance();
-const scrollLabels = { ready: 'Start', running: 'Pause', paused: 'Resume', finished: 'Again' };
-const scrollStates = { ready: 'Ready', running: 'Scrolling', paused: 'Paused', finished: 'End of poem' };
-// Pixels the reader must travel per spoken word on this screen at this text size.
-function pixelsPerWord() {
-  const words = wordCount(piece.text);
-  return words ? $('stage-lines').offsetHeight / words : 0;
-}
-const prompter = mountPrompter($('stage-reader'), phase => {
-  $('scroll-toggle').textContent = scrollLabels[phase];
-  $('scroll-status').textContent = scrollStates[phase];
-}, pixelsPerWord);
-const wpmKey = 'airmark.wpm.v1';
-let wpm = DEFAULT_WPM;
-try { wpm = clampWpm(localStorage.getItem(wpmKey)); } catch {}
-function setWpm(value) {
-  wpm = clampWpm(value);
-  prompter.setWpm(wpm);
-  $('scroll-speed').value = wpm;
-  $('scroll-speed-value').textContent = wpm;
-  $('scroll-speed').setAttribute('aria-valuetext', wpm + ' words per minute');
-}
-setWpm(wpm);
-$('scroll-speed').oninput = event => {
-  setWpm(event.target.value);
-  try { localStorage.setItem(wpmKey, String(wpm)); } catch {}
-};
-$('scroll-toggle').onclick = () => prompter.toggle();
-$('scroll-reset').onclick = () => { prompter.reset(); $('scroll-toggle').focus(); };
-
-// Display preferences for rehearsal, kept per browser.
-const stagePrefsKey = 'airmark.stage.v1';
-let stagePrefs = { scale: 1, mirror: false, light: false };
-try { stagePrefs = { ...stagePrefs, ...JSON.parse(localStorage.getItem(stagePrefsKey) ?? '{}') }; } catch {}
-function applyStagePrefs(save = true) {
-  stagePrefs.scale = Math.round(Math.min(1.8, Math.max(0.6, Number(stagePrefs.scale) || 1)) * 10) / 10;
-  $('stage').style.setProperty('--scale', stagePrefs.scale);
-  $('stage').classList.toggle('is-light', Boolean(stagePrefs.light));
-  $('stage-reader').classList.toggle('is-mirrored', Boolean(stagePrefs.mirror));
-  $('mirror').setAttribute('aria-pressed', String(Boolean(stagePrefs.mirror)));
-  $('stage-light').setAttribute('aria-pressed', String(Boolean(stagePrefs.light)));
-  $('size-down').disabled = stagePrefs.scale <= 0.6;
-  $('size-up').disabled = stagePrefs.scale >= 1.8;
-  if (save) try { localStorage.setItem(stagePrefsKey, JSON.stringify(stagePrefs)); } catch {}
-  prompter.resize();
-}
-function resizeText(delta) {
-  const reader = $('stage-reader');
-  const ratio = reader.scrollTop / Math.max(1, reader.scrollHeight);
-  stagePrefs.scale += delta;
-  applyStagePrefs();
-  prompter.jumpTo(ratio * reader.scrollHeight);
-}
-$('size-down').onclick = () => resizeText(-0.1);
-$('size-up').onclick = () => resizeText(0.1);
-$('mirror').onclick = () => { stagePrefs.mirror = !stagePrefs.mirror; applyStagePrefs(); };
-$('stage-light').onclick = () => { stagePrefs.light = !stagePrefs.light; applyStagePrefs(); };
-applyStagePrefs(false);
-
-// Keep the screen awake while rehearsing, so a phone on a stand does not lock mid-poem.
-let wakeLock = null;
-async function holdScreen() {
-  if (!('wakeLock' in navigator) || !$('stage').open || document.hidden) return;
-  try { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } catch {}
-}
-function releaseScreen() { wakeLock?.release().catch(() => {}); wakeLock = null; }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && $('stage').open && !wakeLock) holdScreen(); });
-
 try {
   lastStored = localStorage.getItem(libraryKey);
   try {
@@ -109,12 +38,6 @@ try {
   }
 } catch { storageAvailable = false; }
 
-function el(name, classes, text) {
-  const element = document.createElement(name);
-  if (classes) element.className = classes;
-  if (text !== undefined) element.textContent = text;
-  return element;
-}
 function say(message) { $('notice').textContent = message; }
 function cueCount() { return piece.marks.length; }
 function title() { return piece.title || 'Untitled piece'; }
@@ -282,26 +205,6 @@ types.addEventListener('keydown', event => {
 document.addEventListener('click', event => {
   if (!types.contains(event.target)) types.open = false;
 });
-function cueIndex() {
-  return new Map(piece.marks.map(m => [keyFor(m.line, m.word, m.kind), m]));
-}
-const inlineKinds = [...BREATH_KINDS, 'beat', 'hold'];
-function markLabel(mark) {
-  return CUES[mark.kind].label + (mark.note ? ': ' + mark.note : '');
-}
-function appendCue(target, mark, view) {
-  if (mark.kind !== 'stress') {
-    const glyph = el('span', 'cue-mark cue-' + mark.kind + (CUES[mark.kind].glyph.length > 2 ? ' is-word' : ''), CUES[mark.kind].glyph);
-    if (view === 'editor' || view === 'stage') glyph.setAttribute('aria-hidden', 'true');
-    target.append(glyph);
-  }
-  if (view === 'stage') target.append(el('span', 'screen-reader', ' (' + markLabel(mark) + ')'));
-  if (mark.note) {
-    const note = el('span', 'cue-note-inline', ' (' + mark.note + ')');
-    if (view === 'editor' || view === 'stage') note.setAttribute('aria-hidden', 'true');
-    target.append(note);
-  }
-}
 function openCueNote(line, word, token, marks) {
   if (!marks.length) { say('Mark this word first, then add a note to the mark.'); return; }
   noteTarget = { line, word, marks };
@@ -331,78 +234,28 @@ $('cue-form').onsubmit = event => {
   say('Note saved.');
 };
 $('cue-dialog').addEventListener('close', () => { noteTarget = null; });
-function renderLines(target, indices, view, marksIndex = cueIndex()) {
-  const showCues = view !== 'clean';
-  const edit = view === 'editor';
-  const lines = piece.text.split('\n');
-  const fragment = document.createDocumentFragment();
-  // Number only lines with words, so stanza breaks don't leave gaps in the count.
-  const numbers = new Map();
-  if (edit) lines.reduce((n, line, i) => /\S/u.test(line) ? (numbers.set(i, n + 1), n + 1) : n, 0);
-  for (const i of indices) {
-    const row = el('div', 'line');
-    const words = [];
-    if (edit && /\S/u.test(lines[i])) {
-      const n = el('span', 'line-num', String(numbers.get(i)));
-      n.setAttribute('aria-hidden', 'true');
-      row.append(n);
-    }
-    let wi = 0;
-    for (const token of tokens(lines[i])) {
-      if (!hasWord(token)) { row.append(document.createTextNode(token)); continue; }
-      const index = wi++;
-      const get = kind => showCues ? marksIndex.get(keyFor(i, index, kind)) : undefined;
-      const stress = get('stress');
-      const b = el(edit ? 'button' : 'span', edit ? 'word' : '');
-      if (stress) b.append(el('span', 'stressed', token));
-      else b.textContent = token;
-      const after = inlineKinds.map(get).filter(Boolean);
-      const marks = [...(stress ? [stress] : []), ...after];
-      if (edit) {
-        b.type = 'button';
-        b.tabIndex = index === 0 ? 0 : -1;
-        b.setAttribute('aria-label', [token, ...marks.map(markLabel)].join(', '));
-        for (const mark of marks) appendCue(b, mark, view);
-        b.onclick = () => {
-          if (noteMode) { openCueNote(i, index, token, marks); return; }
-          const kind = currentCue;
-          const wasSet = Boolean(get(kind));
-          remember(toggleCue(piece, i, index, kind));
-          updateEditor([i, index]);
-          say(CUES[kind].label + (wasSet ? ' removed.' : ' added.'));
-        };
-        b.onkeydown = event => {
-          const offset = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-          const next = event.key === 'Home' ? 0 : event.key === 'End' ? words.length - 1
-            : offset === undefined ? undefined : index + offset;
-          if (next === undefined) return;
-          event.preventDefault();
-          if (words[next]) { words[index].tabIndex = -1; words[next].tabIndex = 0; words[next].focus(); }
-        };
-        words.push(b);
-        selectors.set(i + ':' + index, [b, words]);
-      } else {
-        for (const mark of marks) appendCue(b, mark, view);
-      }
-      row.append(b);
-    }
-    fragment.append(row);
-  }
-  target.replaceChildren(fragment);
+function chooseWord(line, word, token, marks) {
+  if (noteMode) { openCueNote(line, word, token, marks); return; }
+  const kind = currentCue;
+  const wasSet = marks.some(mark => mark.kind === kind);
+  remember(toggleCue(piece, line, word, kind));
+  updateEditor([line, word]);
+  say(CUES[kind].label + (wasSet ? ' removed.' : ' added.'));
 }
-function lineIndices() { return piece.text.split('\n').map((_, i) => i); }
 function updateEditor(focus) {
   $('piece-title').textContent = title();
-  const lines = lineIndices();
   const groups = stanzaGroups(piece.text).length;
   $('piece-meta').textContent = groups + (groups === 1 ? ' stanza, ' : ' stanzas, ') +
     cueCount() + (cueCount() === 1 ? ' mark' : ' marks') + ', about ' +
-    formatDuration(estimateSeconds(piece, wpm)) + ' spoken at ' + wpm + ' words a minute';
+    formatDuration(estimateSeconds(piece, stage.wpm)) + ' spoken at ' + stage.wpm + ' words a minute';
   $('save-status').textContent = storageConflict ? 'Saving paused. Export to keep these edits.'
     : storageAvailable ? 'Saved in this browser' : 'Not saved. Export to keep these edits.';
   renderLibrary();
   selectors.clear();
-  renderLines($('score'), lines, 'editor');
+  renderLines($('score'), piece, lineIndices(piece), 'editor', {
+    onWord: chooseWord,
+    register: (line, word, button, siblings) => selectors.set(line + ':' + word, [button, siblings])
+  });
   $('undo').disabled = past.length === 0;
   $('redo').disabled = future.length === 0;
   updatePalette();
@@ -479,101 +332,6 @@ $('edit-form').onsubmit = event => {
   say(result.removed ? result.removed + (result.removed === 1 ? ' mark was' : ' marks were') +
     ' removed from words you changed. Undo brings them back.' : editing ? 'Saved.' : 'New piece ready to mark.');
 };
-function renderRehearsal({ top = true } = {}) {
-  const reader = $('stage-reader');
-  const held = reader.scrollTop;
-  const groups = stanzaGroups(piece.text);
-  const automatic = rehearsalMode === 'teleprompter';
-  reader.dataset.mode = rehearsalMode;
-  $('stage-title').textContent = title();
-  $('stage-count').textContent = automatic ? '' : 'Stanza ' + (stanza + 1) + ' of ' + groups.length;
-  renderLines($('stage-lines'), automatic ? lineIndices() : groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage');
-  if (automatic) groups.forEach(group => $('stage-lines').children[group[0]]?.setAttribute('data-stanza', ''));
-  $('stage-clean').setAttribute('aria-pressed', String(wordsOnly));
-  $('prev').disabled = stanza === 0;
-  $('next').disabled = stanza >= groups.length - 1;
-  $('auto-controls').hidden = !automatic;
-  $('manual-controls').hidden = automatic;
-  $('stage-mode').value = rehearsalMode;
-  prompter.resize();
-  reader.scrollTop = top ? 0 : held;
-}
-function moveStanza(delta) {
-  const next = stanza + delta;
-  if (next < 0 || next >= stanzaGroups(piece.text).length) return;
-  const active = document.activeElement;
-  stanza = next;
-  renderRehearsal();
-  if (active?.disabled) $(active.id === 'next' ? 'prev' : 'next').focus();
-}
-const legendEntries = [
-  ['breath', 'Breath'], ['inhale', 'Inhale'], ['exhale', 'Exhale'], ['sigh', 'Sigh'],
-  ['beat', 'Short pause'], ['hold', 'Long pause'], ['stress', 'Stress (underlined)']
-];
-function legendGlyph(kind) {
-  return kind === 'stress' ? el('span', 'legend-word', 'word') : el('span', 'legend-glyph', CUES[kind].glyph);
-}
-for (const [kind, label] of legendEntries) {
-  const entry = el('li');
-  entry.append(legendGlyph(kind), el('span', '', label));
-  $('legend-list').append(entry);
-}
-$('stage-clean').onclick = () => {
-  prompter.pause();
-  wordsOnly = !wordsOnly;
-  renderRehearsal({ top: false });
-};
-$('stage-mode').onchange = event => {
-  prompter.reset();
-  rehearsalMode = event.target.value === 'manual' ? 'manual' : 'teleprompter';
-  renderRehearsal();
-};
-$('rehearse').onclick = () => {
-  stanza = 0;
-  wordsOnly = false;
-  $('stage-key').open = false;
-  rehearsalMode = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'manual' : 'teleprompter';
-  $('stage').showModal();
-  holdScreen();
-  prompter.reset();
-  renderRehearsal();
-  $(rehearsalMode === 'teleprompter' ? 'scroll-toggle' : 'stage-reader').focus();
-};
-$('close-stage').onclick = () => $('stage').close();
-$('stage').addEventListener('close', () => { prompter.reset(); resetPacing(); releaseScreen(); updateEditor(); });
-// In scrolling mode, a pedal or Page key jumps to the next or previous stanza.
-function jumpStanza(delta) {
-  const reader = $('stage-reader');
-  const marks = Array.from($('stage-lines').querySelectorAll('[data-stanza]'));
-  if (!marks.length) return;
-  const band = reader.getBoundingClientRect().top + parseFloat(getComputedStyle(reader.firstElementChild).paddingTop);
-  const offsets = marks.map(line => reader.scrollTop + line.getBoundingClientRect().top - band);
-  const here = reader.scrollTop + 2;
-  const target = delta > 0 ? offsets.find(y => y > here) : offsets.filter(y => y < here - 4).pop();
-  if (target !== undefined) prompter.jumpTo(target);
-  else if (delta < 0) prompter.jumpTo(0);
-}
-$('prev').onclick = () => moveStanza(-1);
-$('next').onclick = () => moveStanza(1);
-const pedalKeys = { PageDown: 1, PageUp: -1 };
-$('stage').onkeydown = event => {
-  if (event.altKey || event.ctrlKey || event.metaKey) return;
-  // Foot pedals send Page keys; honour them wherever focus is, except in text fields.
-  if (event.key in pedalKeys && !event.target.closest('input,select,textarea')) {
-    event.preventDefault();
-    if (rehearsalMode === 'manual') moveStanza(pedalKeys[event.key]);
-    else jumpStanza(pedalKeys[event.key]);
-    return;
-  }
-  if (event.target.closest('button,input,select,summary,textarea,a,[contenteditable=true]')) return;
-  if (rehearsalMode === 'teleprompter' && event.code === 'Space') {
-    event.preventDefault();
-    if (!event.repeat) prompter.toggle();
-  }
-  if (rehearsalMode === 'manual' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
-    event.preventDefault(); moveStanza(event.key === 'ArrowLeft' ? -1 : 1);
-  }
-};
 
 function download(value, name) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
@@ -628,39 +386,9 @@ window.addEventListener('storage', event => {
   $('save-status').textContent = 'Saving paused. Export to keep these edits.';
   say('AirMark changed in another tab. Reload to get those changes, or export first to keep the edits made here.');
 });
-function printPiece(marked) {
-  $('print-dialog').close();
-  const heading = el('h1', '', title());
-  const paper = $('paper-copy');
-  paper.replaceChildren(heading);
-  if (marked && piece.marks.length) {
-    const used = new Set(piece.marks.map(mark => mark.kind));
-    const key = el('p', 'print-key');
-    key.textContent = legendEntries.filter(([kind]) => used.has(kind))
-      .map(([kind, label]) => kind === 'stress' ? 'underlined: stress' : CUES[kind].glyph + '  ' + label.toLowerCase())
-      .join(';   ');
-    paper.append(key);
-  }
-  const words = el('div');
-  renderLines(words, lineIndices(), marked ? 'marked' : 'clean');
-  paper.append(words);
-  window.print();
-}
-$('print').onclick = () => $('print-dialog').showModal();
-$('cancel-print').onclick = () => $('print-dialog').close();
-$('print-clean').onclick = () => printPiece(false);
-$('print-marked').onclick = () => printPiece(true);
-// Browser-triggered printing should also have useful content.
-window.addEventListener('beforeprint', () => {
-  if ($('paper-copy').children.length) return;
-  const paper = $('paper-copy');
-  paper.append(el('h1', '', title()));
-  const words = el('div');
-  renderLines(words, lineIndices(), 'clean');
-  paper.append(words);
-});
-window.addEventListener('afterprint', () => $('paper-copy').replaceChildren());
 
+const stage = mountStage({ getPiece: () => piece, onClose: () => updateEditor() });
+mountPrint(() => piece);
 updateEditor();
 if (openingNotice) say(openingNotice);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

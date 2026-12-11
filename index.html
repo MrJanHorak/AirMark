@@ -2,97 +2,97 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A quiet rehearsal page for spoken words. Mark breaths, beats and emphasis without uploading your draft.">
-  <meta name="theme-color" content="#eeeae0">
-  <title>AirMark · A rehearsal page for spoken words</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Mark breaths, pauses and stress on a poem or verse, rehearse it on a teleprompter, and print it. Works offline; nothing is uploaded.">
+  <meta name="theme-color" content="#dfe3dc">
+  <title>AirMark</title>
   <link rel="icon" href="./mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="preload" href="./fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./appearance.css">
-  <link rel="stylesheet" href="./prompter.css">
-  <link rel="stylesheet" href="./print.css">
   <script type="module" src="./app.mjs"></script>
 </head>
 <body>
   <header class="masthead">
-    <a class="wordmark" href="./" aria-label="AirMark home"><img src="./mark.svg" width="36" height="36" alt="">AirMark<span class="wordmark-period">.</span></a>
-    <p>THE SPOKEN-WORD NOTEBOOK</p>
-    <label class="appearance-control"><span>Appearance</span><select id="appearance-editor"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-    <button id="library-toggle" class="notebook-link" type="button" aria-controls="library-panel" aria-expanded="false">Library</button>
-    <button id="print" class="notebook-link print-command" type="button">Print</button>
-    <button id="rehearse" class="button button-primary" type="button">Rehearse <span aria-hidden="true">→</span></button>
+    <a class="wordmark" href="./"><img src="./mark.svg" width="30" height="30" alt="">AirMark</a>
+    <nav class="actions" aria-label="Piece actions">
+      <button id="library-toggle" class="action" type="button" aria-controls="library-panel" aria-expanded="false">Pieces</button>
+      <button id="print" class="action" type="button">Print</button>
+      <button id="rehearse" class="button button-primary" type="button">Rehearse</button>
+    </nav>
   </header>
+
   <div class="notebook">
-    <aside id="library-panel" class="library-rail" aria-labelledby="library-title">
-      <div class="library-head">
-        <h2 id="library-title">Pieces</h2>
-        <span id="piece-count" class="eyebrow"></span>
-      </div>
-      <nav id="piece-index" aria-label="Saved pieces"></nav>
-      <button id="new" class="notebook-link new-piece" type="button"><span aria-hidden="true">＋</span> New piece</button>
-      <details class="library-files">
-        <summary>Library tools</summary>
-        <button id="backup" type="button" class="text-button">Export all</button>
-        <button id="restore" type="button" class="text-button">Import or restore</button>
-        <button id="backup-piece" type="button" class="text-button">Export open piece</button>
+    <aside id="library-panel" class="library" aria-labelledby="library-title">
+      <h2 id="library-title">Pieces</h2>
+      <ul id="piece-index" class="piece-list" aria-label="Saved pieces"></ul>
+      <button id="new" class="text-button new-piece" type="button">New piece</button>
+      <details class="library-tools">
+        <summary>Backup</summary>
+        <button id="backup" type="button" class="text-button">Export all pieces</button>
+        <button id="backup-piece" type="button" class="text-button">Export this piece</button>
+        <button id="restore" type="button" class="text-button">Import a backup</button>
         <input id="backup-input" type="file" accept=".json,application/json" hidden>
       </details>
-      <p class="library-note">Saved in this browser.<br>Back up before clearing site data.</p>
+      <label class="theme-control">Theme
+        <select id="appearance-editor"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
+      </label>
+      <p class="library-note">Pieces live in this browser only. Export a backup before clearing site data.</p>
     </aside>
+
     <main class="folio" aria-labelledby="piece-title">
-      <div class="folio-top">
-        <p class="eyebrow folio-label">PERFORMANCE COPY</p>
-        <button id="edit" class="notebook-link edit-command" type="button">Edit words</button>
+      <div class="folio-head">
+        <h1 id="piece-title" tabindex="-1">The porch light</h1>
+        <button id="edit" class="text-button" type="button">Edit words</button>
       </div>
-      <h1 id="piece-title" tabindex="-1">The porch light</h1>
       <p id="piece-meta" class="piece-meta"></p>
-      <section class="markup" aria-label="Cue tools">
-        <div class="markup-bar">
-          <h2>Mark</h2>
-          <div id="palette" class="palette" role="group" aria-label="Choose a cue"></div>
-          <div class="history" role="group" aria-label="Editing history">
-            <button id="cue-note-mode" type="button" class="text-button" aria-pressed="false">Cue note</button>
-            <button id="undo" type="button" class="text-button">Undo</button>
-            <button id="redo" type="button" class="text-button">Redo</button>
-          </div>
+      <section class="markup" aria-label="Marks">
+        <div id="palette" class="palette" role="group" aria-label="Choose a mark"></div>
+        <div class="history" role="group" aria-label="Editing">
+          <button id="cue-note-mode" type="button" class="text-button" aria-pressed="false">Add note</button>
+          <button id="undo" type="button" class="text-button">Undo</button>
+          <button id="redo" type="button" class="text-button">Redo</button>
         </div>
-        <p id="cue-hint" class="keyboard-hint">Choose a cue, then a word. Arrow keys move within a line; Enter or Space applies the cue.</p>
       </section>
-      <div id="score" class="score" aria-label="Marked manuscript"></div>
-      <div class="folio-status">
+      <p id="cue-hint" class="hint">Pick a mark, then tap a word. Arrow keys move along a line; Enter places the mark.</p>
+      <div id="score" class="score score-lines" aria-label="Poem with marks"></div>
+      <div class="folio-foot">
         <p id="notice" role="status" aria-live="polite"></p>
-        <span id="save-status">On this browser</span>
+        <span id="save-status">Saved in this browser</span>
       </div>
     </main>
   </div>
 
   <dialog id="edit-dialog" aria-labelledby="edit-heading">
-    <form id="edit-form">
+    <form id="edit-form" class="dialog-body">
       <h2 id="edit-heading">Edit words</h2>
       <label for="draft-title">Title</label>
-      <input id="draft-title" maxlength="100" placeholder="Untitled piece">
-      <label for="draft-text">Poem or verse</label>
-      <textarea id="draft-text" spellcheck="false" rows="9" maxlength="18000" required></textarea>
-      <p id="edit-note">Editing a line may clear its cues. Unchanged, unambiguous lines keep theirs.</p>
-      <p id="edit-error" role="alert"></p>
+      <input id="draft-title" maxlength="100" placeholder="Untitled">
+      <label for="draft-text">Words</label>
+      <textarea id="draft-text" spellcheck="false" rows="10" maxlength="18000" required></textarea>
+      <p id="edit-note" class="dialog-note"></p>
+      <p id="edit-error" class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
-        <button id="cancel-edit" type="button" class="button button-outline">Cancel</button>
-        <button type="submit" class="button button-primary">Open score</button>
+        <button id="delete-piece" type="button" class="text-button danger">Delete piece</button>
+        <span class="spacer"></span>
+        <button id="cancel-edit" type="button" class="button">Cancel</button>
+        <button type="submit" class="button button-primary">Save</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="cue-dialog" aria-labelledby="cue-note-title">
     <form id="cue-form" class="dialog-body">
-      <h2 id="cue-note-title">Cue note</h2>
+      <h2 id="cue-note-title">Note</h2>
       <p id="cue-note-word"></p>
-      <label for="cue-note-kind">Cue</label>
+      <label for="cue-note-kind">On mark</label>
       <select id="cue-note-kind"></select>
-      <label for="cue-note-text">Delivery note</label>
-      <input id="cue-note-text" maxlength="80" placeholder="e.g. barely audible">
-      <p>Leave blank to remove the note. The cue stays in place.</p>
+      <label for="cue-note-text">Note</label>
+      <input id="cue-note-text" maxlength="80" placeholder="barely audible">
+      <p class="dialog-note">Leave it empty to remove the note. The mark stays.</p>
       <div class="dialog-actions">
-        <button id="cancel-cue-note" type="button" class="button button-outline">Cancel</button>
+        <button id="cancel-cue-note" type="button" class="button">Cancel</button>
         <button type="submit" class="button button-primary">Save note</button>
       </div>
     </form>
@@ -100,11 +100,12 @@
 
   <dialog id="print-dialog" aria-labelledby="print-heading">
     <div class="dialog-body">
-      <h2 id="print-heading">Take the words with you</h2>
-      <p>Print a marked copy with the cue key or just the words. You can also save a PDF in your browser’s print dialog.</p>
+      <h2 id="print-heading">Print</h2>
+      <p>The marked copy has your marks and a short key. The clean copy is just the words. To get a PDF, choose “Save as PDF” in the print window.</p>
       <div class="dialog-actions">
         <button id="cancel-print" type="button" class="text-button">Cancel</button>
-        <button id="print-clean" type="button" class="button button-outline">Clean copy</button>
+        <span class="spacer"></span>
+        <button id="print-clean" type="button" class="button">Clean copy</button>
         <button id="print-marked" type="button" class="button button-primary">Marked copy</button>
       </div>
     </div>
@@ -112,70 +113,75 @@
 
   <dialog id="stage" aria-labelledby="stage-title" class="stage">
     <div class="stage-top">
-      <p class="eyebrow">AIRMARK / REHEARSAL</p>
+      <h2 id="stage-title"></h2>
       <div id="pacing-dock" class="pacing-dock" hidden>
         <span id="dock-time" aria-hidden="true"></span>
         <span id="dock-beat" aria-hidden="true"></span>
       </div>
-      <label class="appearance-control"><span>Appearance</span><select id="appearance-stage"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-      <button id="close-stage" class="button button-outline" type="button">Back to score</button>
+      <button id="close-stage" class="button" type="button">Done</button>
     </div>
     <div class="stage-options">
-    <details id="pacing" class="pacing">
-      <summary>Pacing tools</summary>
-      <p>Optional references. Neither tool moves the words.</p>
-      <div class="pacing-controls">
-        <section class="pacing-tool" aria-labelledby="timer-title">
-          <h3 id="timer-title">Elapsed time</h3>
-          <output id="timer-display" role="timer" aria-live="off">00:00</output>
-          <div class="pace-actions">
-            <button id="timer-toggle" class="button button-outline" type="button">Start timer</button>
-            <button id="timer-reset" class="notebook-link" type="button">Reset timer</button>
-          </div>
-        </section>
-        <section class="pacing-tool" aria-labelledby="pulse-title">
-          <h3 id="pulse-title">Visual pulse</h3>
-          <div class="pulse-track" aria-hidden="true"><span class="pulse-dot">1</span><span class="pulse-dot">2</span><span class="pulse-dot">3</span><span class="pulse-dot">4</span></div>
-          <div class="pace-actions">
-            <label for="tempo">BPM</label><input id="tempo" type="number" min="40" max="160" step="1" value="72" inputmode="numeric">
-            <button id="pulse-toggle" class="button button-outline" type="button" aria-pressed="false">Pulse <span id="pulse-state" aria-hidden="true">Off</span></button>
-          </div>
-        </section>
+      <div class="stage-row" role="group" aria-label="Display">
+        <span class="size-control" role="group" aria-label="Text size">
+          <button id="size-down" class="button size-button" type="button" aria-label="Smaller text">A−</button>
+          <button id="size-up" class="button size-button" type="button" aria-label="Larger text">A+</button>
+        </span>
+        <button id="stage-clean" type="button" class="toggle" aria-pressed="false">Hide marks</button>
+        <button id="mirror" type="button" class="toggle" aria-pressed="false">Mirror</button>
+        <button id="stage-light" type="button" class="toggle" aria-pressed="false">Light screen</button>
       </div>
-    </details>
-    <details id="stage-key" class="stage-key">
-      <summary>Cue key</summary>
-      <ul id="legend-list" class="legend-list"></ul>
-      <p>A hold is silence. Breathe naturally.</p>
-      <button id="stage-clean" type="button" class="notebook-link" aria-pressed="false">Words only</button>
-    </details>
+      <details id="pacing" class="stage-panel">
+        <summary>Timer and pulse</summary>
+        <div class="pacing-controls">
+          <section class="pacing-tool" aria-labelledby="timer-title">
+            <h3 id="timer-title">Timer</h3>
+            <output id="timer-display" role="timer" aria-live="off">00:00</output>
+            <div class="pace-actions">
+              <button id="timer-toggle" class="button" type="button">Start timer</button>
+              <button id="timer-reset" class="text-button" type="button">Reset</button>
+            </div>
+          </section>
+          <section class="pacing-tool" aria-labelledby="pulse-title">
+            <h3 id="pulse-title">Silent pulse</h3>
+            <div class="pulse-track" aria-hidden="true"><span class="pulse-dot">1</span><span class="pulse-dot">2</span><span class="pulse-dot">3</span><span class="pulse-dot">4</span></div>
+            <div class="pace-actions">
+              <label for="tempo">BPM</label><input id="tempo" type="number" min="40" max="160" step="1" value="72" inputmode="numeric">
+              <button id="pulse-toggle" class="button" type="button" aria-pressed="false">Pulse <span id="pulse-state">off</span></button>
+            </div>
+          </section>
+        </div>
+      </details>
+      <details id="stage-key" class="stage-panel">
+        <summary>What the marks mean</summary>
+        <ul id="legend-list" class="legend-list"></ul>
+        <p>A long pause is silence for the listener. Keep breathing.</p>
+      </details>
     </div>
-    <div id="stage-reader" class="stage-reader" tabindex="0" role="region" aria-label="Poem text" data-mode="teleprompter">
-    <div class="stage-inner">
-      <h2 id="stage-title"></h2>
-      <p id="stage-count" aria-live="polite" class="eyebrow"></p>
-      <div id="stage-lines" class="stage-lines"></div>
-    </div>
+    <div id="stage-reader" class="stage-reader" tabindex="0" role="region" aria-label="Poem" data-mode="teleprompter">
+      <div class="stage-inner">
+        <p id="stage-count" aria-live="polite" class="stage-count"></p>
+        <div id="stage-lines" class="stage-lines"></div>
+      </div>
     </div>
     <footer class="stage-controls">
-      <label class="mode-control" for="stage-mode">Mode
-        <select id="stage-mode"><option value="teleprompter">Teleprompter</option><option value="manual">Manual stanzas</option></select>
+      <label class="mode-control">
+        <span class="visually-hidden">Mode</span>
+        <select id="stage-mode"><option value="teleprompter">Scrolling</option><option value="manual">One stanza at a time</option></select>
       </label>
       <div id="auto-controls" class="auto-controls">
-        <button id="scroll-toggle" class="button button-outline" type="button">Start scrolling</button>
-        <label class="scroll-speed" for="scroll-speed">Speed <span id="scroll-speed-value" aria-hidden="true">4</span>
-          <input id="scroll-speed" type="range" min="1" max="10" value="4">
+        <button id="scroll-toggle" class="button button-primary" type="button">Start</button>
+        <label class="scroll-speed" for="scroll-speed"><span id="scroll-speed-value">130</span> wpm
+          <input id="scroll-speed" type="range" min="60" max="220" step="5" value="130">
         </label>
-        <button id="scroll-reset" type="button" class="notebook-link">Back to start</button>
-        <span id="scroll-status" class="scroll-status" role="status">Ready</span>
+        <button id="scroll-reset" type="button" class="text-button">Back to top</button>
+        <span id="scroll-status" class="visually-hidden" role="status"></span>
       </div>
       <div id="manual-controls" class="stage-nav" hidden>
-        <button id="prev" class="button button-outline" type="button">← Previous</button>
-        <button id="next" class="button button-outline" type="button">Next →</button>
+        <button id="prev" class="button" type="button">Previous</button>
+        <button id="next" class="button button-primary" type="button">Next</button>
       </div>
     </footer>
   </dialog>
   <article id="paper-copy" class="paper-copy" aria-hidden="true"></article>
-  <footer class="site-footer"><span>AirMark / rehearsal notebook</span><span>No uploads. Just words.</span></footer>
 </body>
 </html>

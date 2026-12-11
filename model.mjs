@@ -1,14 +1,16 @@
 export const LIMIT = 18_000;
 export const MAX_LINES = 300;
 export const MAX_NOTE = 80;
+// Glyphs follow common reading-aloud and music notation: a breath mark, then one or
+// two slashes for a short or long pause. Stress is drawn as an underline, not a glyph.
 export const CUES = {
-  breath: { label: 'Breath', glyph: '/', hint: 'an unspecified breath' },
-  inhale: { label: 'Inhale', glyph: '[in]', hint: 'take air' },
-  exhale: { label: 'Exhale', glyph: '[out]', hint: 'release air' },
-  sigh: { label: 'Sigh', glyph: '[sigh]', hint: 'let the release be heard' },
-  beat: { label: 'Beat', glyph: '·', hint: 'a short pause' },
-  hold: { label: 'Hold', glyph: '‖', hint: 'a longer silence, not a held breath' },
-  stress: { label: 'Stress', glyph: '˃', hint: 'give a word weight' }
+  breath: { label: 'Breath', glyph: 'ʼ', hint: 'a breath, type unspecified' },
+  inhale: { label: 'Inhale', glyph: 'in', hint: 'take air' },
+  exhale: { label: 'Exhale', glyph: 'out', hint: 'release air' },
+  sigh: { label: 'Sigh', glyph: 'sigh', hint: 'let the release be heard' },
+  beat: { label: 'Short pause', glyph: '/', hint: 'a beat' },
+  hold: { label: 'Long pause', glyph: '//', hint: 'a longer silence, not a held breath' },
+  stress: { label: 'Stress', glyph: '', hint: 'give a word weight' }
 };
 export const BREATH_KINDS = ['breath', 'inhale', 'exhale', 'sigh'];
 export const tokens = line => line.match(/\s+|\S+/gu) ?? [];
@@ -149,4 +151,18 @@ export function stanzaGroups(text) {
   });
   if (group.length) result.push(group);
   return result;
+}
+
+// Rough spoken length: words at the given pace plus the silences that were marked.
+const PAUSE_SECONDS = { beat: 0.5, hold: 1.5, breath: 0.4, inhale: 0.4, exhale: 0.4, sigh: 0.8, stress: 0 };
+export function estimateSeconds(piece, wpm) {
+  const count = wordCount(piece.text);
+  const pauses = piece.marks.reduce((n, mark) => n + (PAUSE_SECONDS[mark.kind] ?? 0), 0);
+  return Math.round(count * 60 / wpm + pauses);
+}
+export function formatDuration(seconds) {
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+export function wordCount(text) {
+  return text.split('\n').reduce((n, line) => n + tokens(line).filter(hasWord).length, 0);
 }

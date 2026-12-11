@@ -1,17 +1,36 @@
 # AirMark
 
-A rehearsal page for spoken words. Paste a poem or verse, mark how you want to say it, rehearse at your own pace, and print the marked page.
+Mark how you want to say a poem or verse, rehearse it on a teleprompter, and print it.
 
-**Run locally:** from this folder, run `python -m http.server 8000`, then open http://localhost:8000. No install or account is required. Run the model tests with `node --test` (Node.js 20+).
+**Run it:** from this folder, run `python -m http.server 8000` and open http://localhost:8000. Nothing to install and no account. Tests: `node --test` (Node.js 20+). Once it has loaded over http(s), AirMark keeps working offline and can be installed to a phone's home screen.
 
-Start with the included short example or choose **New piece**. In the score, pick a cue, then select a word. Breath, beat and hold go after that word; stress goes on it. Use the arrow keys to move between words in a line and Enter or Space to change the cue. Rehearse opens the full poem in **Teleprompter** mode. Press **Start scrolling** when you are ready; pause or resume with the same button (or Space when the text area has focus). Adjust **Speed** while reading, or switch to **Manual stanzas** to turn stanzas yourself. With reduced motion enabled, AirMark opens in manual mode and still lets you opt into the teleprompter. The browser's Print dialog can also save a PDF; AirMark supplies print margins for both copies.
+## Marking
 
-Use the arrow beside **Breath** to choose a generic breath (/), inhale ([in]), exhale ([out]), or sigh ([sigh]). Choosing another breath type on the same word replaces that mark, not its note or any pause beside it. **Hold** means a long silence; it is not an instruction to hold your breath. To add a delivery note, choose **Cue note**, then select a word that already has a cue.
+Pick a mark, then tap a word. Pauses and breaths go after the word; stress goes on it.
 
-Each new piece stays in the **Pieces** index (tap **Library** on a phone). Open a piece to edit, rehearse, or print it. **Library tools → Export all** downloads an editable backup of your whole notebook. **Import or restore** adds an individual piece from a backup, or replaces the full library after confirmation. A piece saved by the first version is carried over automatically.
+| Mark | Means |
+| --- | --- |
+| ʼ | Breath. Use the arrow beside it for inhale, exhale or sigh. |
+| / | Short pause |
+| // | Long pause. Silence for the listener, not a held breath. |
+| underline | Stress |
 
-In **Rehearse → Pacing tools**, you can start, pause or reset an elapsed timer. The visual pulse is independent: set 40–160 BPM and switch it on for a silent four-count. The compact readout stays above the text even when the controls are folded. Neither tool advances the stanza or changes your cues; both stop when you leave rehearsal. Use **Cue key** for a symbol reminder or switch on **Words only** for a clean run without deleting any marks. The **Appearance** selector works in the notebook and rehearsal; System follows the device, and your choice stays in this browser. Print stays on white paper.
+Arrow keys move along a line and Enter places the mark. **Add note** puts a short delivery note on a word that already has a mark. Edits to the words keep marks on words you didn't change; a line you rewrite loses its marks, and Undo brings them back.
 
-AirMark stores pieces in this browser profile. Clearing site data or switching browsers may make them unavailable. The app does not upload words or request a microphone. A shared browser profile is not a private vault.
+## Rehearsing
 
-See [PLAN.md](PLAN.md) for product decisions and the next checks.
+**Rehearse** opens the poem on a dark screen and keeps the screen awake. Press **Start** to scroll; speed is set in words per minute, and the piece shows roughly how long it runs at that pace. A Bluetooth page-turner or foot pedal works: Page Down and Page Up jump a stanza. Scrolling the text yourself pauses it. You can also make the text bigger or smaller, mirror it for teleprompter glass, hide the marks, switch to a light screen, or go one stanza at a time. With reduced motion turned on, rehearsal opens one stanza at a time.
+
+**Timer and pulse** has an elapsed timer and a silent visual four-count (40–160 BPM). Neither moves the words.
+
+## Pieces and backups
+
+Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it. **Backup** exports every piece or just the open one, and imports either kind. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
+
+## Printing
+
+**Print** offers a marked copy (with a short key) or a clean copy. Choose “Save as PDF” in the print window for a file. Print is always black on white.
+
+Fonts: [Literata](https://github.com/googlefonts/literata) and [Atkinson Hyperlegible](https://www.brailleinstitute.org/freefont/), both under the SIL Open Font License (see `fonts/`).
+
+See [PLAN.md](PLAN.md) for product decisions and what's next.

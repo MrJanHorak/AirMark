@@ -1,19 +1,21 @@
-export const DEFAULT_SCROLL_SPEED = 4;
-export const clampSpeed = value => {
+// Speed is set in spoken words per minute; the reader converts it to pixels per second
+// from how tall the poem is on this screen, so the same pace holds at any text size.
+export const MIN_WPM = 60, MAX_WPM = 220, DEFAULT_WPM = 130;
+export const clampWpm = value => {
   const numeric = Number(value);
   return value == null || value === '' || !Number.isFinite(numeric)
-    ? DEFAULT_SCROLL_SPEED : Math.max(1, Math.min(10, Math.round(numeric)));
+    ? DEFAULT_WPM : Math.max(MIN_WPM, Math.min(MAX_WPM, Math.round(numeric / 5) * 5));
 };
-export const scrollRate = speed => 8 + 2.7 * clampSpeed(speed) ** 1.5;
-export function nextScroll(position, elapsed, speed, maximum) {
-  return Math.min(Math.max(0, maximum), position + scrollRate(speed) * Math.max(0, Math.min(elapsed, 80)) / 1000);
+export const scrollRate = (wpm, pixelsPerWord) => clampWpm(wpm) / 60 * Math.max(0, pixelsPerWord);
+export function nextScroll(position, elapsed, rate, maximum) {
+  return Math.min(Math.max(0, maximum), position + rate * Math.max(0, Math.min(elapsed, 80)) / 1000);
 }
-export function mountPrompter(reader, update) {
+export function mountPrompter(reader, update, pixelsPerWord) {
   let phase = 'ready';
   let frame = null;
   let previous = null;
   let target = 0;
-  let speed = DEFAULT_SCROLL_SPEED;
+  let wpm = DEFAULT_WPM;
   const max = () => Math.max(0, reader.scrollHeight - reader.clientHeight);
   function paint() { update(phase); }
   function stop(nextPhase = 'paused') {
@@ -27,7 +29,7 @@ export function mountPrompter(reader, update) {
     if (phase !== 'running') return;
     if (previous !== null) {
       const bottom = max();
-      target = nextScroll(target, now - previous, speed, bottom);
+      target = nextScroll(target, now - previous, scrollRate(wpm, pixelsPerWord()), bottom);
       reader.scrollTop = target;
       if (target >= bottom - 0.1) { stop('finished'); return; }
     }
@@ -52,8 +54,14 @@ export function mountPrompter(reader, update) {
     reader.addEventListener(type, pause, { passive: true });
   }
   reader.addEventListener('keydown', event => {
-    if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End'].includes(event.key)) pause();
+    // Page keys come from foot pedals and jump between stanzas without pausing.
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) pause();
   });
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
-  return { toggle, pause, reset, resize, setSpeed: value => { speed = clampSpeed(value); } };
+  function jumpTo(y) {
+    target = Math.max(0, Math.min(max(), y));
+    reader.scrollTop = target;
+    if (phase === 'finished' && target < max() - 1) { phase = 'paused'; paint(); }
+  }
+  return { toggle, pause, reset, resize, jumpTo, get phase() { return phase; }, setWpm: value => { wpm = clampWpm(value); } };
 }

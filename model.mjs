@@ -71,25 +71,73 @@ export function setCueNote(piece, line, word, kind, input) {
     return { line, word, kind, ...(note ? { note } : {}) };
   }) };
 }
+const words = line => tokens(line).filter(hasWord);
+const plain = word => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}']+/gu, '');
+// Longest common subsequence of two lists, as matched index pairs.
+function commonPairs(a, b, same) {
+  const table = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      table[i][j] = same(a[i], b[j]) ? table[i + 1][j + 1] + 1 : Math.max(table[i + 1][j], table[i][j + 1]);
+  const pairs = [];
+  for (let i = 0, j = 0; i < a.length && j < b.length;) {
+    if (same(a[i], b[j])) { pairs.push([i, j]); i++; j++; }
+    else if (table[i + 1][j] >= table[i][j + 1]) i++;
+    else j++;
+  }
+  return pairs;
+}
+// Word positions that survive a small edit, or null when too much of the line changed
+// to trust any match (an isolated common word never carries a cue on its own).
+export function alignWords(before, after) {
+  const a = words(before).map(plain);
+  const b = words(after).map(plain);
+  const pairs = commonPairs(a, b, (x, y) => x !== '' && x === y);
+  const longest = Math.max(a.length, b.length);
+  if (pairs.length * 2 < longest || pairs.length < Math.min(2, a.length, b.length)) return null;
+  return new Map(pairs);
+}
 export function revise(piece, title, rawText) {
   const text = rawText.replace(/\r\n?/g, '\n');
   if (text === piece.text) return { piece: { ...piece, title }, removed: 0 };
   const old = piece.text.split('\n');
   const next = text.split('\n');
-  const map = new Map();
   // An exact line survives only when it has a single possible mapping.
   const indexes = list => {
     const out = new Map();
     list.forEach((v, i) => out.set(v, out.has(v) ? -1 : i));
     return out;
   };
-  const oldIndexes = indexes(old);
   const nextIndexes = indexes(next);
-  oldIndexes.forEach((i, line) => {
+  const exact = new Map();
+  indexes(old).forEach((i, line) => {
     const j = nextIndexes.get(line);
-    if (i !== -1 && j !== undefined && j !== -1) map.set(i, j);
+    if (i !== -1 && j !== undefined && j !== -1) exact.set(i, j);
   });
-  const marks = piece.marks.flatMap(m => map.has(m.line) ? [{ ...m, line: map.get(m.line) }] : []);
+  // Between exact anchors that stay in order, an equal number of changed lines on each
+  // side pair up one-to-one; their cues follow the words that did not change.
+  const anchors = [...exact].sort((x, y) => x[0] - y[0]);
+  const chain = commonPairs(anchors, anchors.slice().sort((x, y) => x[1] - y[1]), (x, y) => x === y)
+    .map(([k]) => anchors[k]);
+  const edited = new Map();
+  const bounds = [[-1, -1], ...chain, [old.length, next.length]];
+  for (let k = 1; k < bounds.length; k++) {
+    const from = [], to = [];
+    for (let i = bounds[k - 1][0] + 1; i < bounds[k][0]; i++) if (!exact.has(i)) from.push(i);
+    const used = new Set(exact.values());
+    for (let j = bounds[k - 1][1] + 1; j < bounds[k][1]; j++) if (!used.has(j)) to.push(j);
+    if (from.length !== to.length) continue;
+    from.forEach((i, n) => {
+      const map = alignWords(old[i], next[to[n]]);
+      if (map) edited.set(i, { line: to[n], map });
+    });
+  }
+  const marks = piece.marks.flatMap(m => {
+    if (exact.has(m.line)) return [{ ...m, line: exact.get(m.line) }];
+    const pair = edited.get(m.line);
+    if (pair?.map.has(m.word)) return [{ ...m, line: pair.line, word: pair.map.get(m.word) }];
+    return [];
+  });
   return { piece: { ...piece, title, text, marks }, removed: piece.marks.length - marks.length };
 }
 export function stanzaGroups(text) {

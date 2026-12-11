@@ -42,3 +42,21 @@ export function readLibrary(storage) {
   const old = storage.getItem(oldKey);
   return { library: initialLibrary(old === null ? sample : parseBackup(JSON.parse(old))), migrated: old !== null };
 }
+export function removePiece(library, id) {
+  const index = library.pieces.findIndex(entry => entry.id === id);
+  if (index === -1) return library;
+  const pieces = library.pieces.filter(entry => entry.id !== id);
+  // An empty notebook is not a valid library; start again from a blank page.
+  if (!pieces.length) return initialLibrary({ version: 1, title: '', text: 'Write here.', marks: [] }, id === 'first-piece' ? 'blank-piece' : 'first-piece');
+  const activeId = library.activeId === id ? pieces[Math.min(index, pieces.length - 1)].id : library.activeId;
+  return { ...library, activeId, pieces };
+}
+export function movePiece(library, id, delta) {
+  const from = library.pieces.findIndex(entry => entry.id === id);
+  const to = from + delta;
+  if (from === -1 || to < 0 || to >= library.pieces.length) return library;
+  const pieces = [...library.pieces];
+  const [entry] = pieces.splice(from, 1);
+  pieces.splice(to, 0, entry);
+  return { ...library, pieces };
+}

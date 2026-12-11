@@ -8,7 +8,7 @@ export function resolveAppearance(choice, systemDark) {
 
 export function mountAppearance() {
   const root = document.documentElement;
-  const controls = ['appearance-editor', 'appearance-stage']
+  const controls = ['appearance-editor']
     .map(id => document.getElementById(id)).filter(Boolean);
   const preference = window.matchMedia('(prefers-color-scheme: dark)');
   let choice = 'system';
@@ -19,7 +19,7 @@ export function mountAppearance() {
   function paint() {
     const theme = resolveAppearance(choice, preference.matches);
     root.dataset.theme = theme;
-    const swatch = theme === 'dark' ? '#171c19' : '#eeeae0';
+    const swatch = theme === 'dark' ? '#1d2125' : '#dfe3dc';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', swatch);
     for (const control of controls) control.value = choice;
   }

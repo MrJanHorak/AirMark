@@ -74,3 +74,19 @@ Seventeen unit tests passed. Desktop and 320 px Chromium checks covered generic-
 ### Verification of print and hands-free mode
 
 Twenty unit tests passed. Desktop and 320 px Chromium checks covered explicit start, pause and manual repositioning, speed changes, stopping at the end, replay, and the reduced-motion manual default. Printed clean and marked PDFs on Letter and A4, including continuation pages from a 140-line piece; checked text bounds and line preservation. A forced zero-page-margin simulation retained an internal inset in Chromium. A physical printer and device Safari/Firefox print dialogs are unverified.
+
+
+## Blue pencil pass
+
+- **Look:** replace the cream-and-clay editorial styling with an editor's blue pencil on a ruled script. Marks are the one loud element; the score sits on faint blue rules aligned to the line height. Literata for words, Atkinson Hyperlegible for controls, both bundled for offline use. No all-caps labels, zero-padded numbers, slash separators or slogans. Rehearsal is dark by default, with a reading band that fades text away from the current line.
+- **Notation:** breath ʼ, short pause /, long pause //, stress underlined in pencil, following reading-aloud and music conventions. Stored data is unchanged; only the drawn glyphs moved (the old generic breath was /, the old beat ·).
+- **Library:** the open piece can be moved and deleted. Deleting the last piece leaves a blank one so the stored library is always valid.
+- **Edits:** changed lines between exact anchors pair one-to-one when the counts match, and cues follow their words through a case- and punctuation-insensitive word diff. A line keeps nothing unless at least half its words survive.
+- **Stage:** Screen Wake Lock while rehearsing; Page Up/Down (foot pedals) jump stanzas in both modes; text size, mirror and light-screen toggles stored per browser; speed in words per minute converted to pixels from the poem's rendered height; a spoken-length estimate on the score.
+- **Offline:** web app manifest, icons and a network-first service worker.
+
+### Verification of the blue pencil pass
+
+Thirty unit tests pass, and they run in GitHub Actions. A Chromium check at 1280 px and 390 px covered marking, a word edit that keeps the other marks, adding, reordering and deleting pieces, scrolling, a Page Down jump while scrolling, text size, light screen, manual stanzas, dark theme, service worker registration and the marked print PDF, with no console errors. Still unverified: phone Safari, Wake Lock on a real device, a physical pedal, and a performer's read-through.
+
+Next: split `app.mjs` (editor, library, stage) now that the CSS is in one file, and add a browser smoke test to CI. GitHub Pages would give the offline app a public address.

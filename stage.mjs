@@ -152,10 +152,13 @@ export function mountStage({ getPiece, onClose }) {
   $('prev').onclick = () => moveStanza(-1);
   $('next').onclick = () => moveStanza(1);
   const pedalKeys = { PageDown: 1, PageUp: -1 };
-  $('stage').onkeydown = event => {
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    // Foot pedals send Page keys; honour them wherever focus is, except in text fields.
-    if (event.key in pedalKeys && !event.target.closest('input,select,textarea')) {
+  // On the document, not the dialog: focus can fall back to the page body when the
+  // focused control is hidden (switching modes), and a pedal must still work then.
+  document.addEventListener('keydown', event => {
+    if (!$('stage').open || event.altKey || event.ctrlKey || event.metaKey) return;
+    // Foot pedals send Page keys; honour them wherever focus is, even on the mode menu or
+    // speed slider (which would otherwise take them), but not while typing a number.
+    if (event.key in pedalKeys && !event.target.closest('input[type=number],textarea')) {
       event.preventDefault();
       if (rehearsalMode === 'manual') moveStanza(pedalKeys[event.key]);
       else jumpStanza(pedalKeys[event.key]);
@@ -169,6 +172,6 @@ export function mountStage({ getPiece, onClose }) {
     if (rehearsalMode === 'manual' && (event.key === 'ArrowLeft' || event.key === 'ArrowRight')) {
       event.preventDefault(); moveStanza(event.key === 'ArrowLeft' ? -1 : 1);
     }
-  };
+  });
   return { get wpm() { return wpm; } };
 }

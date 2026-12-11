@@ -1,5 +1,5 @@
 import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, estimateSeconds, formatDuration, parseBackup, revise, setCueNote, stanzaGroups, toggleCue, validText } from './model.mjs';
-import { activePiece, addPiece, initialLibrary, libraryKey, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
+import { activePiece, addPiece, backupDue, backupKey, initialLibrary, libraryKey, noteChange, noteExport, readBackupState, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
 import { mountAppearance } from './appearance.mjs';
 import { $, el } from './dom.mjs';
 import { lineIndices, renderLines } from './render.mjs';
@@ -38,7 +38,29 @@ try {
   }
 } catch { storageAvailable = false; }
 
-function say(message) { $('notice').textContent = message; }
+// A notice can carry one follow-up action, such as Undo; the next notice replaces it.
+function say(message, action) {
+  $('notice').textContent = message;
+  const button = $('notice-action');
+  button.hidden = !action;
+  if (!action) return;
+  button.textContent = action.label;
+  button.onclick = () => { button.hidden = true; action.run(); };
+}
+let backupState = readBackupState(null);
+try { backupState = readBackupState(localStorage.getItem(backupKey)); } catch {}
+function saveBackupState(next) {
+  backupState = next;
+  try { localStorage.setItem(backupKey, JSON.stringify(next)); } catch {}
+  showBackupNudge();
+}
+function showBackupNudge() {
+  const days = backupDue(backupState, Date.now());
+  $('backup-nudge').hidden = days === null || !storageAvailable;
+  if (days !== null) $('backup-nudge-text').textContent = backupState.lastExport
+    ? 'Your pieces were last exported ' + days + ' days ago, and you’ve changed them since.'
+    : 'You’ve been writing here for ' + days + ' days without a backup. Browsers can clear saved pieces.';
+}
 function cueCount() { return piece.marks.length; }
 function title() { return piece.title || 'Untitled piece'; }
 function persist({ replaceStored = false } = {}) {
@@ -54,6 +76,9 @@ function persist({ replaceStored = false } = {}) {
     lastStored = next;
     storageAvailable = true;
     storageConflict = false;
+    // Ask once for storage the browser won't clear on its own; it may say no.
+    if (!backupState.firstChange) navigator.storage?.persist?.().catch(() => {});
+    saveBackupState(noteChange(backupState, Date.now()));
   } catch { storageAvailable = false; }
 }
 function remember(next) {
@@ -104,7 +129,7 @@ function renderLibrary() {
         move.dataset.role = role;
         move.setAttribute('aria-label', name + ': ' + labelFor(entry));
         move.disabled = delta < 0 ? index === 0 : index === last;
-        move.onclick = () => { library = movePiece(library, entry.id, delta); persist(); renderLibrary(); };
+        move.onclick = () => { library = movePiece(library, entry.id, delta); persist(); renderLibrary(); say(''); };
         item.append(move);
       }
     }
@@ -305,12 +330,23 @@ $('edit').onclick = () => openDraft('edit');
 $('cancel-edit').onclick = () => $('edit-dialog').close();
 $('delete-piece').onclick = () => {
   const name = title();
-  if (!window.confirm('Delete “' + name + '”? This can’t be undone. Export it first if you might want it back.')) return;
+  const before = library;
   swap(removePiece(library, library.activeId));
+  const after = library;
   $('edit-dialog').close();
   updateEditor();
   $('piece-title').focus();
-  say('Deleted ' + name + '.');
+  say('Deleted ' + name + '.', {
+    label: 'Undo',
+    run() {
+      // Only undo if nothing else changed since; otherwise the restore would drop that work.
+      if (library !== after) { say('Something changed after the delete, so it can’t be undone now.'); return; }
+      swap(before);
+      updateEditor();
+      $('piece-title').focus();
+      say(name + ' is back.');
+    }
+  });
 };
 $('edit-form').onsubmit = event => {
   event.preventDefault();
@@ -343,10 +379,13 @@ function download(value, name) {
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
-$('backup').onclick = () => {
+function exportAll() {
   download(library, 'AirMark-library.airmark.json');
+  saveBackupState(noteExport(backupState, Date.now()));
   say('Exporting all pieces.');
-};
+}
+$('backup').onclick = exportAll;
+$('backup-now').onclick = exportAll;
 $('backup-piece').onclick = () => {
   const name = title().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'airmark';
   download(piece, name + '.airmark.json');
@@ -390,6 +429,7 @@ window.addEventListener('storage', event => {
 const stage = mountStage({ getPiece: () => piece, onClose: () => updateEditor() });
 mountPrint(() => piece);
 updateEditor();
+showBackupNudge();
 if (openingNotice) say(openingNotice);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});

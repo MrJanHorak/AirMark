@@ -197,7 +197,11 @@ h1 { margin: 0; font: 500 clamp(2rem, 4.6vw, 3.1rem)/1.1 var(--text); letter-spa
 .cue-mark.is-word { font-size: .52em; vertical-align: .9em; transform: rotate(-4deg); }
 .cue-note-inline { font: italic .62em/0 var(--text); color: var(--pencil); opacity: .85; }
 .folio-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; padding-top: 12px; border-top: 1px solid var(--edge); color: var(--quiet); font-size: .82rem; }
-#notice { margin: 0; color: var(--ink); }
+#notice { color: var(--ink); }
+.notice-row { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.notice-row .text-button { min-height: 0; padding: 0; font-size: .82rem; font-weight: 700; }
+.backup-nudge { flex-basis: 100%; margin: 4px 0 0; padding: 8px 12px; border-radius: 6px; background: var(--pencil-wash); color: var(--ink); font-size: .85rem; }
+.backup-nudge .text-button { min-height: 0; padding: 0; font-size: .85rem; font-weight: 700; }
 
 /* Dialogs */
 dialog:not(.stage) {

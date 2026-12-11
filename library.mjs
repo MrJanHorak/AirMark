@@ -60,3 +60,29 @@ export function movePiece(library, id, delta) {
   pieces.splice(to, 0, entry);
   return { ...library, pieces };
 }
+
+// Backup reminders. Browsers can clear site data (Safari after weeks without a visit), so
+// after a week of unexported edits the page suggests exporting. Times are ms since epoch.
+export const backupKey = 'airmark.backup.v1';
+export const BACKUP_GRACE_DAYS = 7;
+const DAY = 86_400_000;
+export function readBackupState(raw) {
+  try {
+    const value = JSON.parse(raw ?? 'null');
+    const time = n => Number.isFinite(n) && n > 0 ? n : null;
+    return { firstChange: time(value?.firstChange), lastChange: time(value?.lastChange), lastExport: time(value?.lastExport) };
+  } catch { return { firstChange: null, lastChange: null, lastExport: null }; }
+}
+export function noteChange(state, now) {
+  return { ...state, firstChange: state.firstChange ?? now, lastChange: now };
+}
+export function noteExport(state, now) {
+  return { firstChange: null, lastChange: null, lastExport: now };
+}
+// Whole days since the pieces were last safe, or null when no reminder is due.
+export function backupDue(state, now) {
+  if (!state.lastChange || (state.lastExport && state.lastExport >= state.lastChange)) return null;
+  const since = state.lastExport ?? state.firstChange ?? state.lastChange;
+  const days = Math.floor((now - since) / DAY);
+  return days >= BACKUP_GRACE_DAYS ? days : null;
+}

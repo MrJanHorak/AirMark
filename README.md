@@ -2,7 +2,7 @@
 
 Mark how you want to say a poem or verse, rehearse it on a teleprompter, and print it.
 
-**Run it:** from this folder, run `python -m http.server 8000` and open http://localhost:8000. Nothing to install and no account. Tests: `node --test` (Node.js 20+). Once it has loaded over http(s), AirMark keeps working offline and can be installed to a phone's home screen.
+**Run it:** from this folder, run `python -m http.server 8000` and open http://localhost:8000. Nothing to install and no account. Tests: `node --test` (Node.js 20+). Browser tests: `npm install --no-save playwright && npx playwright install chromium && node --test e2e/smoke.mjs`. Both run on GitHub for every push and pull request. Once it has loaded over http(s), AirMark keeps working offline and can be installed to a phone's home screen.
 
 ## Marking
 
@@ -25,7 +25,7 @@ Arrow keys move along a line and Enter places the mark. **Add note** puts a shor
 
 ## Pieces and backups
 
-Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it. **Backup** exports every piece or just the open one, and imports either kind. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
+Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it (Undo appears right after). If you've edited for a week without exporting, AirMark suggests a backup. **Backup** exports every piece or just the open one, and imports either kind. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
 
 ## Printing
 

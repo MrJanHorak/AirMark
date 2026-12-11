@@ -58,8 +58,9 @@
       <p id="cue-hint" class="hint">Pick a mark, then tap a word. Arrow keys move along a line; Enter places the mark.</p>
       <div id="score" class="score score-lines" aria-label="Poem with marks"></div>
       <div class="folio-foot">
-        <p id="notice" role="status" aria-live="polite"></p>
+        <p class="notice-row"><span id="notice" role="status" aria-live="polite"></span> <button id="notice-action" type="button" class="text-button" hidden></button></p>
         <span id="save-status">Saved in this browser</span>
+        <p id="backup-nudge" class="backup-nudge" hidden><span id="backup-nudge-text"></span> <button id="backup-now" type="button" class="text-button">Export all pieces</button></p>
       </div>
     </main>
   </div>

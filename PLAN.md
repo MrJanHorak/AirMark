@@ -105,3 +105,14 @@ Next: split `app.mjs` (editor, library, stage) now that the CSS is in one file, 
 All new fields are optional and the format stays version 1. An older cached copy of the app would drop the new fields on save, and could fail to read a line-start mark. The network-first service worker makes that unlikely, but it's why `sw.js` moved to `airmark-4`.
 
 Next, only if real use asks for it: a total-time limit for sets, sharing a whole set by link, and recording a rehearsal locally (opt-in, which would change the microphone promise above).
+
+
+## Practice tools pass
+
+- **Memorization:** four rehearsal levels (all words, about half hidden, first letters, marks only). Which words hide at the half level is fixed by position, so each run asks the same thing. Tap to reveal one word. The level is stored with the other stage preferences.
+- **Runs:** `piece.runs: [{at, seconds, delivery?}]`, the last 30, saved only by pressing **Save run** on a stopped timer, so false starts don't count. Usual length is the median of the last five runs of the open delivery. Runs from before a piece had deliveries count toward its first one. Measured pace is words over the usual length minus the marked pauses, and the overall pace is the median across pieces. Planning (the piece line, set totals, the running order) uses the usual length when there is one.
+- **Sets:** optional `limit`, a printable running order, and `#set=` share links. A shared set arrives as fresh copies of each piece plus a set pointing at them. Share links strip `runs`.
+- **Import:** `.txt`/`.md` as-is (byte-order mark, line endings and blank lines at either end tidied), and `.docx` through a small zip reader plus `DecompressionStream`, with no library. Word paragraphs become lines. Underlined or bold runs become `*typed stress*`, except a paragraph that is entirely bold, which is usually a heading.
+- **Type:** Atkinson's font faces leave out the digits, so every figure uses Literata's, which ends the slashed-zero patches.
+
+Not done: runs for whole sets, and recording audio. Both are possible later.

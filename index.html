@@ -33,11 +33,11 @@
       <ul id="set-index" class="set-list" aria-labelledby="sets-title"></ul>
       <button id="new-set" class="text-button new-piece" type="button">New set</button>
       <details class="library-tools">
-        <summary>Backup</summary>
+        <summary>Backup and import</summary>
         <button id="backup" type="button" class="text-button">Export all pieces</button>
         <button id="backup-piece" type="button" class="text-button">Export this piece</button>
-        <button id="restore" type="button" class="text-button">Import a backup</button>
-        <input id="backup-input" type="file" accept=".json,application/json" hidden>
+        <button id="restore" type="button" class="text-button">Import backups or poems</button>
+        <input id="backup-input" type="file" multiple accept=".json,.txt,.md,.docx,application/json,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
       </details>
       <label class="theme-control">Theme
         <select id="appearance-editor"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select>
@@ -52,6 +52,11 @@
       </div>
       <p id="piece-meta" class="piece-meta"></p>
       <div id="delivery-bar" class="delivery-bar"></div>
+      <details id="runs" class="runs" hidden>
+        <summary id="runs-summary">Runs</summary>
+        <ol id="run-list" class="run-list"></ol>
+        <p class="dialog-note">Save a run from the timer in Rehearse. Usual length is the middle of your last five.</p>
+      </details>
       <section class="markup" aria-label="Marks">
         <div id="palette" class="palette" role="group" aria-label="Choose a mark"></div>
         <div class="history" role="group" aria-label="Editing">
@@ -146,6 +151,8 @@
       <h2 id="set-heading">New set</h2>
       <label for="set-name">Name</label>
       <input id="set-name" maxlength="60" required placeholder="Friday open mic">
+      <label for="set-limit">Time limit <span class="optional">optional, like 10:00</span></label>
+      <input id="set-limit" class="short-input" inputmode="decimal" maxlength="6" placeholder="none" autocomplete="off">
       <p class="set-label" id="set-pieces-label">Pieces, in order</p>
       <ol id="set-pieces" class="set-pieces" aria-labelledby="set-pieces-label"></ol>
       <label for="set-add">Add a piece</label>
@@ -154,6 +161,8 @@
       <p id="set-error" class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
         <button id="set-delete" type="button" class="text-button danger">Delete set</button>
+        <button id="set-share" type="button" class="text-button">Share</button>
+        <button id="set-print" type="button" class="text-button">Print running order</button>
         <span class="spacer"></span>
         <button id="cancel-set" type="button" class="button">Cancel</button>
         <button type="submit" class="button button-primary">Save</button>
@@ -164,7 +173,7 @@
   <dialog id="share-dialog" aria-labelledby="share-heading">
     <div class="dialog-body">
       <h2 id="share-heading">Share this piece</h2>
-      <p>The piece is packed into the link itself, so it is never uploaded. Whoever opens the link can add a copy to their own pieces. Later changes you make won’t reach their copy.</p>
+      <p id="share-note"></p>
       <label for="share-link">Link</label>
       <input id="share-link" readonly>
       <p id="share-status" class="dialog-note" role="status"></p>
@@ -218,6 +227,7 @@
           <button id="size-down" class="button size-button" type="button" aria-label="Smaller text">A−</button>
           <button id="size-up" class="button size-button" type="button" aria-label="Larger text">A+</button>
         </span>
+        <label class="memory-control">Memory <select id="memory-level"></select></label>
         <button id="stage-clean" type="button" class="toggle" aria-pressed="false">Hide marks</button>
         <button id="mirror" type="button" class="toggle" aria-pressed="false">Mirror</button>
         <button id="stage-light" type="button" class="toggle" aria-pressed="false">Light screen</button>
@@ -232,6 +242,7 @@
             <span id="timer-alert" class="visually-hidden" role="status"></span>
             <div class="pace-actions">
               <button id="timer-toggle" class="button" type="button">Start timer</button>
+              <button id="timer-save" class="button button-primary" type="button" hidden>Save run</button>
               <button id="timer-reset" class="text-button" type="button">Reset</button>
             </div>
           </section>
@@ -267,6 +278,7 @@
         <label class="scroll-speed" for="scroll-speed"><span id="scroll-speed-value">130</span> wpm
           <input id="scroll-speed" type="range" min="60" max="220" step="5" value="130">
         </label>
+        <button id="use-pace" type="button" class="text-button" hidden>Use my pace</button>
         <button id="scroll-reset" type="button" class="text-button">Back to top</button>
         <span id="scroll-status" class="visually-hidden" role="status"></span>
       </div>

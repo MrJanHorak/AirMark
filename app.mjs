@@ -1,11 +1,12 @@
-import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, addDelivery, currentDelivery, deliveryNames, estimateSeconds, extractTypedMarks, formatDuration, mergeMarks, openDelivery, parseBackup, parseLimit, removeDelivery, renameDelivery, revise, setCueNote, setStressPart, stanzaGroups, toggleCue, validText, withLimit } from './model.mjs';
-import { activePiece, addPiece, backupDue, composeSet, removeSet, saveSet, setSeconds, backupKey, initialLibrary, libraryKey, noteChange, noteExport, readBackupState, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
+import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, addRun, deliveryRuns, overallWpm, plannedSeconds, removeRun, typicalSeconds, addDelivery, currentDelivery, deliveryNames, estimateSeconds, extractTypedMarks, formatDuration, mergeMarks, openDelivery, parseBackup, parseLimit, removeDelivery, renameDelivery, revise, setCueNote, setStressPart, stanzaGroups, toggleCue, validText, withLimit } from './model.mjs';
+import { activePiece, addPiece, addSharedSet, backupDue, composeSet, removeSet, saveSet, setSeconds, backupKey, initialLibrary, libraryKey, noteChange, noteExport, readBackupState, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
 import { mountAppearance } from './appearance.mjs';
 import { $, el } from './dom.mjs';
 import { lineIndices, renderLines } from './render.mjs';
 import { mountStage } from './stage.mjs';
-import { mountPrint } from './print.mjs';
-import { decodePiece, encodePiece, SHARE_PREFIX, shareCodeFrom } from './share.mjs';
+import { mountPrint, printRunningOrder } from './print.mjs';
+import { decodePiece, decodeSet, encodePiece, encodeSet, SET_PREFIX, SHARE_PREFIX, shareCodeFrom } from './share.mjs';
+import { poemFromFile } from './import.mjs';
 
 let library = initialLibrary();
 let piece = activePiece(library);
@@ -374,6 +375,29 @@ $('stress-remove').onclick = () => {
   say('Stress removed.');
 };
 
+// Run history: timed read-throughs saved from rehearsal, newest first.
+function renderRuns() {
+  const runs = deliveryRuns(piece);
+  $('runs').hidden = !runs.length;
+  if (!runs.length) return;
+  const usual = typicalSeconds(piece);
+  $('runs-summary').textContent = runs.length + (runs.length === 1 ? ' saved run' : ' saved runs') +
+    (piece.deliveries ? ' of this delivery' : '') + ', usually ' + formatDuration(usual);
+  const when = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  $('run-list').replaceChildren(...runs.slice().reverse().map(run => {
+    const item = el('li');
+    const time = el('span', 'run-time', formatDuration(run.seconds));
+    const over = piece.limit && run.seconds > piece.limit;
+    if (over) time.classList.add('is-over');
+    const drop = el('button', 'move', '✕');
+    drop.type = 'button';
+    drop.setAttribute('aria-label', 'Remove the ' + formatDuration(run.seconds) + ' run from ' + when.format(run.at));
+    drop.onclick = () => { remember(removeRun(piece, run.at)); updateEditor(); say('Run removed. Undo brings it back.'); };
+    item.append(time, el('span', 'run-when', when.format(run.at) + (over ? ', over the limit' : '')), drop);
+    return item;
+  }));
+}
+
 // Deliveries: other sets of marks for the same words.
 let deliveryAction = 'new';
 function renderDeliveries() {
@@ -437,10 +461,12 @@ $('delivery-form').onsubmit = event => {
 
 function describePiece() {
   const groups = stanzaGroups(piece.text).length;
-  const seconds = estimateSeconds(piece, stage.wpm);
+  const usual = typicalSeconds(piece);
+  const seconds = plannedSeconds(piece, stage.wpm);
   let text = groups + (groups === 1 ? ' stanza, ' : ' stanzas, ') +
-    cueCount() + (cueCount() === 1 ? ' mark' : ' marks') + ', about ' + formatDuration(seconds) +
-    ' spoken at ' + stage.wpm + ' words a minute';
+    cueCount() + (cueCount() === 1 ? ' mark' : ' marks') + ', ' + (usual
+      ? 'usually ' + formatDuration(usual) + ' in your runs'
+      : 'about ' + formatDuration(seconds) + ' spoken at ' + stage.wpm + ' words a minute');
   if (piece.limit) {
     const over = seconds - piece.limit;
     text += over > 0 ? ', over the ' + formatDuration(piece.limit) + ' limit by ' + formatDuration(over)
@@ -453,6 +479,7 @@ function updateEditor(focus) {
   $('piece-title').textContent = title();
   describePiece();
   renderDeliveries();
+  renderRuns();
   $('save-status').textContent = storageConflict ? 'Saving paused. Export to keep these edits.'
     : storageAvailable ? 'Saved in this browser' : 'Not saved. Export to keep these edits.';
   renderLibrary();
@@ -597,9 +624,12 @@ $('backup-piece').onclick = () => {
 $('restore').onclick = () => $('backup-input').click();
 $('backup-input').onchange = async event => {
   const input = event.target;
-  const file = input.files[0];
+  const files = Array.from(input.files);
   input.value = '';
-  if (!file) return;
+  if (!files.length) return;
+  const poems = files.filter(file => !/\.json$/i.test(file.name));
+  if (poems.length) { await importPoems(poems); if (poems.length === files.length) return; }
+  const file = files.find(file => /\.json$/i.test(file.name));
   try {
     if (file.size > MAX_FILE_BYTES) throw new Error('Too large');
     const record = JSON.parse(await file.text());
@@ -622,6 +652,25 @@ $('backup-input').onchange = async event => {
     $('piece-title').focus();
   } catch { say('That file isn’t an AirMark backup, or it’s damaged. Nothing was changed.'); }
 };
+// Poems from .txt, .md and .docx files: one new piece per file.
+async function importPoems(files) {
+  const added = [], failed = [];
+  let next = library;
+  for (const file of files) {
+    try {
+      if (file.size > MAX_FILE_BYTES) throw new Error('It’s too large.');
+      if (next.pieces.length >= MAX_PIECES) throw new Error('AirMark already holds ' + MAX_PIECES + ' pieces.');
+      const poem = await poemFromFile(file.name, new Uint8Array(await file.arrayBuffer()));
+      next = addPiece(next, makeId(), poem);
+      added.push(poem);
+    } catch (error) { failed.push(file.name + ': ' + error.message); }
+  }
+  if (added.length) { swap(next); closeLibrary(); updateEditor(); $('piece-title').focus(); }
+  const typed = added.filter(poem => /(^|\s)(\/{1,2}|[ʼ'’✓])(?=\s|$)|\*[^*\s]+\*|_[^_\s]+_/mu.test(poem.text)).length;
+  say((added.length ? 'Imported ' + (added.length === 1 ? (added[0].title || 'a piece') : added.length + ' pieces') + '.' : '') +
+    (typed ? ' Open Edit words to turn typed marks into marks.' : '') +
+    (failed.length ? ' Couldn’t import ' + failed.join('; ') : ''));
+}
 window.addEventListener('storage', event => {
   if (event.key !== libraryKey && event.key !== null) return;
   storageConflict = true;
@@ -634,7 +683,9 @@ let setDraft = null;
 function makeSetId() { return 'set-' + makeId().slice('piece-'.length); }
 function setSummary(set) {
   const count = set.pieceIds.length;
-  return count + (count === 1 ? ' piece' : ' pieces') + (count ? ', about ' + formatDuration(setSeconds(library, set.id, stage.wpm)) : '');
+  const total = setSeconds(library, set.id, stage.wpm);
+  return count + (count === 1 ? ' piece' : ' pieces') + (count ? ', about ' + formatDuration(total) : '') +
+    (set.limit ? ' of ' + formatDuration(set.limit) : '');
 }
 function renderSets() {
   const list = $('set-index');
@@ -646,6 +697,7 @@ function renderSets() {
     name.setAttribute('aria-label', 'Edit set ' + set.name);
     name.onclick = () => openSetDialog(set);
     const meta = el('span', 'set-meta', setSummary(set));
+    if (set.limit && setSeconds(library, set.id, stage.wpm) > set.limit) meta.classList.add('is-over');
     const run = el('button', 'text-button', 'Rehearse');
     run.type = 'button';
     run.disabled = !set.pieceIds.length;
@@ -653,7 +705,7 @@ function renderSets() {
     run.onclick = () => {
       const composed = composeSet(library, set.id);
       closeLibrary();
-      stage.open({ piece: composed.piece, headings: composed.headings });
+      stage.open({ piece: composed.piece, headings: composed.headings, limit: set.limit ?? null });
     };
     item.append(name, meta, run);
     return item;
@@ -663,6 +715,7 @@ function openSetDialog(set) {
   setDraft = set ? { id: set.id, pieceIds: [...set.pieceIds] } : { id: null, pieceIds: [] };
   $('set-heading').textContent = set ? 'Edit set' : 'New set';
   $('set-name').value = set?.name ?? '';
+  $('set-limit').value = set?.limit ? formatDuration(set.limit) : '';
   $('set-delete').hidden = !set;
   $('set-error').textContent = '';
   paintSetDraft();
@@ -698,8 +751,13 @@ function paintSetDraft(focusAt) {
     option.value = entry.id;
     return option;
   }));
-  const seconds = ids.reduce((n, id) => n + estimateSeconds(library.pieces.find(entry => entry.id === id).piece, stage.wpm), 0);
-  $('set-total').textContent = ids.length ? 'About ' + formatDuration(seconds) + ' in all, at ' + stage.wpm + ' words a minute.' : '';
+  const seconds = ids.reduce((n, id) => n + plannedSeconds(library.pieces.find(entry => entry.id === id).piece, stage.wpm), 0);
+  const limit = parseLimit($('set-limit').value);
+  $('set-total').textContent = ids.length ? 'About ' + formatDuration(seconds) + ' in all' +
+    (limit ? (seconds > limit ? ', over the ' + formatDuration(limit) + ' limit by ' + formatDuration(seconds - limit) : ', within the ' + formatDuration(limit) + ' limit') : '') +
+    '. Pieces you have timed count at their usual length; the rest at ' + stage.wpm + ' words a minute.' : '';
+  $('set-total').classList.toggle('is-over', Boolean(limit && seconds > limit));
+  $('set-share').disabled = $('set-print').disabled = !ids.length;
   if (focusAt) $('set-pieces').querySelector(`[data-at="${focusAt}"]:not(:disabled)`)?.focus();
 }
 $('set-add').onchange = event => {
@@ -708,13 +766,34 @@ $('set-add').onchange = event => {
   paintSetDraft();
   $('set-add').focus();
 };
+$('set-limit').addEventListener('input', () => paintSetDraft());
 $('new-set').onclick = () => openSetDialog(null);
+const draftPieces = () => setDraft.pieceIds.map(id => library.pieces.find(entry => entry.id === id).piece);
+$('set-share').onclick = async () => {
+  const limit = parseLimit($('set-limit').value) || null;
+  const code = await encodeSet($('set-name').value.trim() || 'Untitled set', draftPieces(), limit);
+  $('set-dialog').close();
+  openShare(location.origin + location.pathname + '#' + SET_PREFIX + code, 'Share this set',
+    'Every piece in the set is packed into the link, with its marks but not your practice runs. Whoever opens it can add copies of the pieces and the set.');
+};
+$('set-print').onclick = () => {
+  const limit = parseLimit($('set-limit').value) || null;
+  $('set-dialog').close();
+  printRunningOrder($('set-name').value.trim() || 'Untitled set', draftPieces().map(p => ({
+    title: p.title || 'Untitled piece',
+    first: p.text.split('\n').find(line => /\S/u.test(line))?.trim() ?? '',
+    seconds: plannedSeconds(p, stage.wpm),
+    timed: typicalSeconds(p) !== null
+  })), limit);
+};
 $('cancel-set').onclick = () => $('set-dialog').close();
 $('set-form').onsubmit = event => {
   event.preventDefault();
   const name = $('set-name').value;
   if (!name.trim()) { $('set-error').textContent = 'Give the set a name.'; return; }
-  try { swapLibrary(saveSet(library, setDraft.id ?? makeSetId(), name, setDraft.pieceIds)); }
+  const limit = parseLimit($('set-limit').value);
+  if (limit === undefined) { $('set-error').textContent = 'Write the time limit like 10:00, or leave it empty.'; $('set-limit').focus(); return; }
+  try { swapLibrary(saveSet(library, setDraft.id ?? makeSetId(), name, setDraft.pieceIds, limit)); }
   catch { $('set-error').textContent = 'AirMark holds up to 50 sets.'; return; }
   $('set-dialog').close();
   updateEditor();
@@ -738,14 +817,19 @@ function swapLibrary(next) {
 }
 
 // Share links: the piece rides inside the link, after the #.
+function openShare(link, heading, note) {
+  $('share-heading').textContent = heading;
+  $('share-note').textContent = note;
+  $('share-link').value = link;
+  $('share-status').textContent = link.length > 6000 ? 'This link is long. Some apps may cut it off; Copy link is the safest way to send it.' : '';
+  $('share-native').hidden = !navigator.share;
+  $('share-dialog').showModal();
+  $('share-copy').focus();
+}
 $('share').onclick = async () => {
   try {
-    const link = location.origin + location.pathname + '#' + SHARE_PREFIX + await encodePiece(piece);
-    $('share-link').value = link;
-    $('share-status').textContent = link.length > 6000 ? 'This is a long piece, so the link is long. Some apps may cut it off; Copy link is the safest way to send it.' : '';
-    $('share-native').hidden = !navigator.share;
-    $('share-dialog').showModal();
-    $('share-copy').focus();
+    openShare(location.origin + location.pathname + '#' + SHARE_PREFIX + await encodePiece(piece), 'Share this piece',
+      'The piece is packed into the link itself, with its marks but not your practice runs, so it is never uploaded. Whoever opens the link can add a copy to their own pieces. Later changes you make won’t reach their copy.');
   } catch { say('This browser can’t make share links. Export the piece instead.'); }
 };
 $('cancel-share').onclick = () => $('share-dialog').close();
@@ -760,9 +844,21 @@ let incoming = null;
 function clearHash() { history.replaceState(null, '', location.pathname + location.search); }
 async function receiveShared() {
   const shared = shareCodeFrom(location.hash);
-  if (!shared || shared.type !== 'piece') return;
-  try { incoming = await decodePiece(shared.code); }
+  if (!shared) return;
+  try { incoming = shared.type === 'set' ? { set: await decodeSet(shared.code) } : await decodePiece(shared.code); }
   catch { clearHash(); say('That share link is incomplete or damaged. Ask for it again.'); return; }
+  if (incoming.set) {
+    const { name, pieces } = incoming.set;
+    $('incoming-heading').textContent = 'Add the set “' + name + '”?';
+    $('incoming-summary').textContent = 'Someone shared a set of ' + pieces.length + (pieces.length === 1 ? ' piece' : ' pieces') +
+      '. Adding it puts copies of the pieces and the set in your library; nothing is sent anywhere.';
+    const list = el('ol', 'incoming-list');
+    list.append(...pieces.map(p => el('li', '', p.title || 'Untitled piece')));
+    $('incoming-preview').replaceChildren(list);
+    $('incoming-dialog').showModal();
+    $('incoming-add').focus();
+    return;
+  }
   const words = incoming.text.split('\n');
   $('incoming-heading').textContent = 'Add “' + (incoming.title || 'Untitled piece') + '”?';
   $('incoming-summary').textContent = 'Someone shared this piece with ' + incoming.marks.length +
@@ -773,6 +869,21 @@ async function receiveShared() {
 }
 $('incoming-skip').onclick = () => { incoming = null; clearHash(); $('incoming-dialog').close(); };
 $('incoming-add').onclick = () => {
+  if (incoming?.set) {
+    const { set } = incoming;
+    try { swap(addSharedSet(library, makeId, makeSetId(), set)); }
+    catch {
+      $('incoming-summary').textContent = 'There isn’t room: AirMark holds ' + MAX_PIECES + ' pieces and 50 sets. Delete some, then open the link again.';
+      return;
+    }
+    incoming = null;
+    clearHash();
+    $('incoming-dialog').close();
+    updateEditor();
+    $('piece-title').focus();
+    say('Added the set ' + set.name + ' and its ' + set.pieces.length + (set.pieces.length === 1 ? ' piece.' : ' pieces.'));
+    return;
+  }
   if (library.pieces.length >= MAX_PIECES) {
     $('incoming-summary').textContent = 'You have ' + MAX_PIECES + ' pieces, the most AirMark holds. Delete one, then open the link again.';
     return;
@@ -789,7 +900,16 @@ $('incoming-add').onclick = () => {
 $('incoming-dialog').addEventListener('cancel', () => { incoming = null; clearHash(); });
 window.addEventListener('hashchange', receiveShared);
 
-const stage = mountStage({ getPiece: () => piece, onClose: () => updateEditor() });
+const stage = mountStage({
+  getPiece: () => piece,
+  onClose: () => updateEditor(),
+  getMyPace: () => overallWpm(library.pieces.map(entry => entry.piece))
+});
+// Rehearsing the open piece lets a timed run be saved to it.
+stage.setRehearse(() => stage.open({
+  piece, limit: piece.limit ?? null,
+  onRun: seconds => { remember(addRun(piece, seconds, Date.now())); say('Run saved: ' + formatDuration(seconds) + '.'); }
+}));
 mountPrint(() => piece);
 updateEditor();
 showBackupNudge();

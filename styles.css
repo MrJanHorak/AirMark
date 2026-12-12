@@ -15,13 +15,13 @@
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; font-display: swap;
   src: url(./fonts/atkinson-hyperlegible-latin-400-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD; }
+  unicode-range: U+0000-002F, U+003A-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 400; font-display: swap;
   src: url(./fonts/atkinson-hyperlegible-latin-ext-400-normal.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; font-display: swap;
   src: url(./fonts/atkinson-hyperlegible-latin-700-normal.woff2) format('woff2');
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD; }
+  unicode-range: U+0000-002F, U+003A-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD; }
 @font-face { font-family: 'Atkinson Hyperlegible'; font-weight: 700; font-display: swap;
   src: url(./fonts/atkinson-hyperlegible-latin-ext-700-normal.woff2) format('woff2');
   unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
@@ -38,7 +38,9 @@
   --pencil-wash: #e4eafa;
   --danger: #a3302a;
   --text: 'Literata', Georgia, serif;
-  --ui: 'Atkinson Hyperlegible', system-ui, sans-serif;
+  /* Atkinson's slashed zero reads as Ø in short times, so its faces leave out the digits
+     (see unicode-range above) and every figure falls through to Literata. */
+  --ui: 'Atkinson Hyperlegible', 'Literata', system-ui, sans-serif;
   font: 400 1rem/1.5 var(--ui);
   background: var(--desk);
   color: var(--ink);
@@ -402,3 +404,37 @@ dialog .short-input { width: 8em; }
 /* More short figures in the text face, for the same slashed-zero reason as above */
 .set-meta, #set-total, .optional, #draft-limit, .timer-limit { font-family: var(--text); font-variant-numeric: lining-nums; }
 .letter:disabled { opacity: .35; border-style: dashed; }
+
+/* Memorization: hidden words keep their place as a dotted gap you can tap to reveal */
+.memory { cursor: pointer; border-radius: 3px; }
+.memory.is-blank:not(.is-revealed) {
+  display: inline-block; width: calc(var(--letters) * .5em); height: .9em; vertical-align: -.05em;
+  border-bottom: 2px dotted var(--stage-quiet);
+}
+.memory:not(.is-blank):not(.is-revealed) { color: var(--stage-quiet); }
+.memory.is-revealed { background: color-mix(in srgb, var(--stage-pencil) 18%, transparent); }
+.memory-control { display: inline-flex; align-items: center; gap: 6px; margin: 0 4px; font-size: .88rem; font-weight: 700; color: var(--stage-quiet); }
+.memory-control select { min-height: 38px; font-size: .88rem; }
+
+/* Saved runs, under the title */
+.runs { margin: -6px 0 16px; font-size: .88rem; }
+.runs summary { cursor: pointer; color: var(--quiet); min-height: 30px; }
+.run-list { list-style: none; margin: 6px 0 0; padding: 0; max-width: 26rem; }
+.run-list li { display: flex; align-items: center; gap: 14px; min-height: 34px; border-bottom: 1px solid var(--edge); }
+.run-time { min-width: 3.5em; font: 600 1rem var(--text); font-variant-numeric: tabular-nums lining-nums; }
+.run-time.is-over, .set-meta.is-over, #set-total.is-over { color: var(--danger); }
+.run-when { flex: 1; color: var(--quiet); }
+.incoming-list { margin: 0; padding-left: 1.4em; }
+#timer-save { min-height: 38px; }
+
+/* Running order on paper */
+@media print {
+  .running-order { width: 100%; border-collapse: collapse; font: 13pt/1.35 var(--text); }
+  .running-order th { text-align: left; font: 700 9pt var(--ui); border-bottom: 1.5pt solid #000; padding: 4pt 6pt; }
+  .running-order td { border-bottom: .5pt solid #888; padding: 8pt 6pt; vertical-align: top; }
+  .running-order tr { break-inside: avoid; }
+  .ro-n { width: 2em; font-size: 18pt; }
+  .ro-title strong { display: block; font-size: 20pt; font-weight: 600; }
+  .ro-first { display: block; font-style: italic; color: #333; }
+  .ro-time { width: 5em; font-size: 15pt; font-variant-numeric: tabular-nums lining-nums; }
+}

@@ -118,7 +118,7 @@ test('share codes round-trip a piece and reject anything else', async () => {
   const code = await encodePiece(piece);
   assert.match(code, /^1\.[A-Za-z0-9_-]+$/);
   assert.deepEqual(await decodePiece(code), parseBackup(piece));
-  assert.equal(shareCodeFrom('#piece=' + code), code);
+  assert.deepEqual(shareCodeFrom('#piece=' + code), { type: 'piece', code });
   assert.equal(shareCodeFrom('#other'), null);
   await assert.rejects(decodePiece('1.not*base64'));
   await assert.rejects(decodePiece('2.' + code.slice(2)));

@@ -759,9 +759,9 @@ $('share-native').onclick = () => {
 let incoming = null;
 function clearHash() { history.replaceState(null, '', location.pathname + location.search); }
 async function receiveShared() {
-  const code = shareCodeFrom(location.hash);
-  if (!code) return;
-  try { incoming = await decodePiece(code); }
+  const shared = shareCodeFrom(location.hash);
+  if (!shared || shared.type !== 'piece') return;
+  try { incoming = await decodePiece(shared.code); }
   catch { clearHash(); say('That share link is incomplete or damaged. Ask for it again.'); return; }
   const words = incoming.text.split('\n');
   $('incoming-heading').textContent = 'Add “' + (incoming.title || 'Untitled piece') + '”?';

@@ -1,17 +1,17 @@
 // Rehearsal: the poem on a dark screen, scrolling at a spoken pace or a stanza at a time.
 import { CUES, stanzaGroups, wordCount } from './model.mjs';
 import { $, el } from './dom.mjs';
-import { LEGEND, lineIndices, renderLines } from './render.mjs';
+import { LEGEND, MEMORY_LEVELS, lineIndices, renderLines } from './render.mjs';
 import { mountPacing } from './pacing.mjs';
 import { clampWpm, DEFAULT_WPM, mountPrompter } from './prompter.mjs';
 
-export function mountStage({ getPiece, onClose }) {
+export function mountStage({ getPiece, onClose, getMyPace = () => null }) {
   let wordsOnly = false;
   let rehearsalMode = 'teleprompter';
   let stanza = 0;
   // What is being rehearsed: one piece, or a setlist composed into one run with titles.
-  let source = { piece: getPiece(), headings: null, limit: null };
-  const resetPacing = mountPacing($('stage'), () => source.limit);
+  let source = { piece: getPiece(), headings: null, limit: null, onRun: null };
+  const resetPacing = mountPacing($('stage'), () => source.limit, () => source.onRun);
   const scrollLabels = { ready: 'Start', running: 'Pause', paused: 'Resume', finished: 'Again' };
   const scrollStates = { ready: 'Ready', running: 'Scrolling', paused: 'Paused', finished: 'End of poem' };
   // Pixels the reader must travel per spoken word on this screen at this text size.
@@ -32,7 +32,16 @@ export function mountStage({ getPiece, onClose }) {
     $('scroll-speed').value = wpm;
     $('scroll-speed-value').textContent = wpm;
     $('scroll-speed').setAttribute('aria-valuetext', wpm + ' words per minute');
+    const raw = getMyPace();
+    const mine = raw ? clampWpm(raw) : null; // the slider moves in steps of 5
+    $('use-pace').hidden = !mine || mine === wpm;
+    if (mine) $('use-pace').textContent = 'Use my pace (' + mine + ')';
   }
+  $('use-pace').onclick = () => {
+    setWpm(clampWpm(getMyPace()));
+    try { localStorage.setItem(wpmKey, String(wpm)); } catch {}
+    $('scroll-speed').focus();
+  };
   setWpm(wpm);
   $('scroll-speed').oninput = event => {
     setWpm(event.target.value);
@@ -43,7 +52,7 @@ export function mountStage({ getPiece, onClose }) {
 
   // Display preferences for rehearsal, kept per browser.
   const stagePrefsKey = 'airmark.stage.v1';
-  let stagePrefs = { scale: 1, mirror: false, light: false };
+  let stagePrefs = { scale: 1, mirror: false, light: false, memory: 0 };
   try { stagePrefs = { ...stagePrefs, ...JSON.parse(localStorage.getItem(stagePrefsKey) ?? '{}') }; } catch {}
   function applyStagePrefs(save = true) {
     stagePrefs.scale = Math.round(Math.min(1.8, Math.max(0.6, Number(stagePrefs.scale) || 1)) * 10) / 10;
@@ -54,6 +63,8 @@ export function mountStage({ getPiece, onClose }) {
     $('stage-light').setAttribute('aria-pressed', String(Boolean(stagePrefs.light)));
     $('size-down').disabled = stagePrefs.scale <= 0.6;
     $('size-up').disabled = stagePrefs.scale >= 1.8;
+    stagePrefs.memory = Math.max(0, Math.min(MEMORY_LEVELS.length - 1, Math.round(Number(stagePrefs.memory) || 0)));
+    $('memory-level').value = stagePrefs.memory;
     if (save) try { localStorage.setItem(stagePrefsKey, JSON.stringify(stagePrefs)); } catch {}
     prompter.resize();
   }
@@ -68,6 +79,23 @@ export function mountStage({ getPiece, onClose }) {
   $('size-up').onclick = () => resizeText(0.1);
   $('mirror').onclick = () => { stagePrefs.mirror = !stagePrefs.mirror; applyStagePrefs(); };
   $('stage-light').onclick = () => { stagePrefs.light = !stagePrefs.light; applyStagePrefs(); };
+  for (const [i, label] of MEMORY_LEVELS.entries()) {
+    const option = el('option', '', label);
+    option.value = i;
+    $('memory-level').append(option);
+  }
+  $('memory-level').onchange = event => {
+    stagePrefs.memory = Number(event.target.value);
+    applyStagePrefs();
+    renderRehearsal({ top: false });
+  };
+  // Tap a hidden word to see it; tap again to hide it.
+  $('stage-lines').addEventListener('click', event => {
+    const word = event.target.closest('.memory');
+    if (!word) return;
+    const shown = word.classList.toggle('is-revealed');
+    word.textContent = shown ? word.dataset.word : word.dataset.hint;
+  });
   applyStagePrefs(false);
 
   // Keep the screen awake while rehearsing, so a phone on a stand does not lock mid-poem.
@@ -90,7 +118,7 @@ export function mountStage({ getPiece, onClose }) {
     $('stage-title').textContent = piece.title || 'Untitled piece';
     $('stage-count').textContent = automatic ? '' : 'Stanza ' + (stanza + 1) + ' of ' + groups.length;
     renderLines($('stage-lines'), piece, automatic ? lineIndices(piece) : groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage',
-      { headings: source.headings });
+      { headings: source.headings, memory: wordsOnly ? 0 : stagePrefs.memory });
     // Stanza starts are the jump targets for pedals; a piece's title counts as its start.
     if (automatic) groups.forEach(group => {
       const lines = $('stage-lines');
@@ -133,7 +161,8 @@ export function mountStage({ getPiece, onClose }) {
     renderRehearsal();
   };
   function open(next) {
-    source = { headings: null, limit: null, ...next };
+    source = { headings: null, limit: null, onRun: null, ...next };
+    setWpm(wpm); // refresh "Use my pace", which can change after saving runs
     resetPacing(); // also shows this piece's time limit on the timer
     stanza = 0;
     wordsOnly = false;
@@ -145,7 +174,8 @@ export function mountStage({ getPiece, onClose }) {
     renderRehearsal();
     $(rehearsalMode === 'teleprompter' ? 'scroll-toggle' : 'stage-reader').focus();
   }
-  $('rehearse').onclick = () => { const piece = getPiece(); open({ piece, limit: piece.limit ?? null }); };
+  $('rehearse').onclick = () => onRehearse();
+  let onRehearse = () => { const piece = getPiece(); open({ piece, limit: piece.limit ?? null }); };
   $('close-stage').onclick = () => $('stage').close();
   $('stage').addEventListener('close', () => { prompter.reset(); resetPacing(); releaseScreen(); onClose(); });
   // In scrolling mode, a pedal or Page key jumps to the next or previous stanza.
@@ -184,5 +214,5 @@ export function mountStage({ getPiece, onClose }) {
       event.preventDefault(); moveStanza(event.key === 'ArrowLeft' ? -1 : 1);
     }
   });
-  return { open, get wpm() { return wpm; } };
+  return { open, setRehearse(fn) { onRehearse = fn; }, get wpm() { return wpm; } };
 }

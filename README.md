@@ -27,15 +27,17 @@ Arrow keys move along a line and Enter places the mark. **Add note** puts a shor
 
 **Rehearse** opens the poem on a dark screen and keeps the screen awake. Press **Start** to scroll; speed is set in words per minute, and the piece shows roughly how long it runs at that pace. A Bluetooth page-turner or foot pedal works: Page Down and Page Up jump a stanza. Scrolling the text yourself pauses it. You can also make the text bigger or smaller, mirror it for teleprompter glass, hide the marks, switch to a light screen, or go one stanza at a time. With reduced motion turned on, rehearsal opens one stanza at a time.
 
-**Timer and pulse** has an elapsed timer and a silent visual four-count (40–160 BPM). Neither moves the words.
+**Memory** helps you learn a piece by heart. It can hide some of the words, show only each word's first letter, or show only the marks. Tap a hidden word to see it.
 
-**Sets:** under **Sets**, put pieces in order for a performance and see the total time. **Rehearse** on a set runs every piece back to back, with each title between them.
+**Timer and pulse** has an elapsed timer and a silent visual four-count (40–160 BPM). Neither moves the words. When you stop the timer, **Save run** records the time for this piece (and delivery). Saved runs are listed under the title. The piece's usual length, the middle of your last five runs, then replaces the words-a-minute guess, and **Use my pace** sets the scroll speed to the pace your runs show.
+
+**Sets:** under **Sets**, put pieces in order for a performance and see the total time, with an optional time limit for the whole set. Pieces you've timed count at their usual length. **Rehearse** on a set runs every piece back to back, with each title between them. From a set you can also **Print running order** (one page of titles, first lines, times and a running total) or **Share** the whole set as a link.
 
 ## Pieces and backups
 
-Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it (Undo appears right after). If you've edited for a week without exporting, AirMark suggests a backup. **Backup** exports every piece or just the open one, and imports either kind. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
+Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it (Undo appears right after). If you've edited for a week without exporting, AirMark suggests a backup. **Backup and import** exports every piece or just the open one, and imports either kind. It also brings in poems from `.txt`, `.md` and Word (`.docx`) files, one piece per file. Underlined or bold words in a Word file come in as typed stress, ready to turn into marks in **Edit words**. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
 
-**Share** makes a link with the piece packed inside it, after the `#`, which browsers never send to a server. Whoever opens it is asked whether to add a copy to their pieces. Later changes you make don't reach their copy.
+**Share** makes a link with the piece packed inside it, after the `#`, which browsers never send to a server. Whoever opens it is asked whether to add a copy to their pieces. Later changes you make don't reach their copy. Saved runs are never included in a share link.
 
 ## Printing
 

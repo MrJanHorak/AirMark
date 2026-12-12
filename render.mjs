@@ -31,6 +31,26 @@ function appendCue(target, mark, view) {
   }
 }
 
+// Memorization levels for rehearsal: 0 every word, 1 about half hidden, 2 first letters,
+// 3 marks only. Which words hide at level 1 is fixed per position, so each run is the same.
+export const MEMORY_LEVELS = ['All words', 'Some words hidden', 'First letters', 'Marks only'];
+const hiddenAtHalf = (line, index) => ((Math.imul(line + 1, 2654435761) ^ Math.imul(index + 7, 40503)) >>> 7) % 2 === 1;
+export function memoryForm(token, level, line, index) {
+  if (!level || (level === 1 && !hiddenAtHalf(line, index))) return null;
+  if (level === 2) {
+    const match = token.match(/^([^\p{L}\p{N}]*)([\p{L}\p{N}])[\p{L}\p{N}'’-]*(.*)$/u);
+    if (match) return { hint: match[1] + match[2] + match[3] };
+  }
+  return { blank: Array.from(token).length };
+}
+function maskedWord(token, form) {
+  const span = el('span', 'memory', form.hint ?? '');
+  span.dataset.word = token;
+  span.dataset.hint = form.hint ?? '';
+  if (form.blank) { span.classList.add('is-blank'); span.style.setProperty('--letters', form.blank); }
+  return span;
+}
+
 // The stressed letters of a word: all of it, or the [from, to) part the mark names.
 function stressedWord(token, mark) {
   const [from, to] = mark.part ?? [0, token.length];
@@ -48,7 +68,7 @@ function stressedWord(token, mark) {
  * lineButtons)` lets the caller restore focus later. `headings` maps a line index to a
  * title shown above it, for a setlist rehearsed as one run.
  */
-export function renderLines(target, piece, indices, view, { onWord, register, headings } = {}) {
+export function renderLines(target, piece, indices, view, { onWord, register, headings, memory = 0 } = {}) {
   const marksIndex = new Map(piece.marks.map(m => [keyFor(m.line, m.word, m.kind), m]));
   const showCues = view !== 'clean';
   const edit = view === 'editor';
@@ -96,7 +116,12 @@ export function renderLines(target, piece, indices, view, { onWord, register, he
       const get = kind => showCues ? marksIndex.get(keyFor(i, index, kind)) : undefined;
       const stress = get('stress');
       const word = el(edit ? 'button' : 'span', edit ? 'word' : '');
-      if (stress) word.append(stressedWord(token, stress));
+      const form = edit ? null : memoryForm(token, memory, i, index);
+      if (form) {
+        const masked = maskedWord(token, form);
+        if (stress) { const wrap = el('span', 'stressed'); wrap.append(masked); word.append(wrap); }
+        else word.append(masked);
+      } else if (stress) word.append(stressedWord(token, stress));
       else word.textContent = token;
       const marks = [...(stress ? [stress] : []), ...inlineKinds.map(get).filter(Boolean)];
       for (const mark of marks) appendCue(word, mark, view);

@@ -93,6 +93,7 @@ export function parseBackup(value) {
     });
     out.delivery = value.delivery;
   }
+  if (value.runs !== undefined) out.runs = parseRuns(value.runs);
   return out;
 }
 export function toggleCue(piece, line, word, kind) {
@@ -337,4 +338,69 @@ export function mergeMarks(existing, added) {
   const slot = m => m.line + ':' + m.word + ':' + (BREATH_KINDS.includes(m.kind) ? 'breath' : m.kind);
   const taken = new Set(added.map(slot));
   return [...existing.filter(m => !taken.has(slot(m))), ...added];
+}
+
+// Runs: timed read-throughs saved from rehearsal, newest last. They give each piece its
+// usual length and the performer's real pace, in place of a fixed words-per-minute guess.
+export const MAX_RUNS = 30, MAX_RUN_SECONDS = 14_400;
+function parseRuns(list) {
+  if (!Array.isArray(list) || list.length > MAX_RUNS) throw new Error('Invalid runs');
+  return list.map(run => {
+    if (!run || !Number.isInteger(run.at) || run.at <= 0 || !Number.isInteger(run.seconds) ||
+        run.seconds < 1 || run.seconds > MAX_RUN_SECONDS) throw new Error('Invalid run');
+    if (run.delivery !== undefined && (typeof run.delivery !== 'string' || !run.delivery.trim() || run.delivery.length > MAX_DELIVERY_NAME))
+      throw new Error('Invalid run delivery');
+    return { at: run.at, seconds: run.seconds, ...(run.delivery ? { delivery: run.delivery } : {}) };
+  });
+}
+const openDeliveryName = piece => piece.deliveries ? piece.deliveries[piece.delivery].name : undefined;
+export function addRun(piece, seconds, at) {
+  const run = { at, seconds: Math.max(1, Math.min(MAX_RUN_SECONDS, Math.round(seconds))) };
+  const delivery = openDeliveryName(piece);
+  if (delivery) run.delivery = delivery;
+  return { ...piece, runs: [...(piece.runs ?? []), run].slice(-MAX_RUNS) };
+}
+export function removeRun(piece, at) {
+  const runs = (piece.runs ?? []).filter(run => run.at !== at);
+  const { runs: _old, ...rest } = piece;
+  return runs.length ? { ...rest, runs } : rest;
+}
+// Runs of the open delivery only: a slow reading says nothing about the fast one. Runs saved
+// before a piece had deliveries belong to its first delivery.
+export function deliveryRuns(piece) {
+  const runs = piece.runs ?? [];
+  if (!piece.deliveries) return runs;
+  const name = openDeliveryName(piece);
+  const first = piece.deliveries[0].name;
+  return runs.filter(run => (run.delivery ?? first) === name);
+}
+const median = list => {
+  if (!list.length) return null;
+  const sorted = [...list].sort((a, b) => a - b);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+};
+// Usual length: the median of the last five runs of the open delivery.
+export function typicalSeconds(piece) {
+  const value = median(deliveryRuns(piece).slice(-5).map(run => run.seconds));
+  return value === null ? null : Math.round(value);
+}
+// Real pace in words a minute: words over time spent speaking, after the marked pauses.
+export function measuredWpm(piece) {
+  const typical = typicalSeconds(piece);
+  if (!typical) return null;
+  const words = wordCount(piece.text);
+  const pauses = piece.marks.reduce((n, mark) => n + (PAUSE_SECONDS[mark.kind] ?? 0), 0);
+  const speaking = typical - pauses;
+  if (words < 5 || speaking < 3) return null;
+  return Math.round(words * 60 / speaking);
+}
+// The performer's pace across pieces: the median of each piece's measured pace.
+export function overallWpm(pieces) {
+  const value = median(pieces.map(measuredWpm).filter(Boolean));
+  return value === null ? null : Math.round(value);
+}
+// Length to plan with: your usual run when you have one, otherwise the estimate.
+export function plannedSeconds(piece, wpm) {
+  return typicalSeconds(piece) ?? estimateSeconds(piece, wpm);
 }

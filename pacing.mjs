@@ -23,7 +23,8 @@ export function limitState(ms, limit) {
   const seconds = ms / 1000;
   return seconds >= limit ? 'over' : seconds >= limit - 15 ? 'near' : 'under';
 }
-export function mountPacing(root, getLimit = () => null) {
+// getLimit gives the time limit in seconds; onSave, when given, saves a finished run.
+export function mountPacing(root, getLimit = () => null, getSaver = () => null) {
   const pick = id => root.querySelector('#' + id);
   const timer = pick('timer-display'), start = pick('timer-toggle'), reset = pick('timer-reset');
   const pulse = pick('pulse-toggle'), bpm = pick('tempo');
@@ -58,7 +59,12 @@ export function mountPacing(root, getLimit = () => null) {
     paint(now);
     if (timerStart !== null || beatStart !== null) frame = requestAnimationFrame(tick);
   }
+  let saved = false;
   function refresh() {
+    const save = pick('timer-save');
+    // A run can be saved once the timer is stopped on at least five seconds.
+    save.hidden = !getSaver() || timerStart !== null || bank < 5000 || saved;
+    save.textContent = 'Save run (' + formatElapsed(bank) + ')';
     const limit = getLimit();
     pick('timer-limit').textContent = limit ? 'Limit ' + formatElapsed(limit * 1000) : '';
     lastSecond = '';
@@ -73,13 +79,22 @@ export function mountPacing(root, getLimit = () => null) {
     if (frame !== null) cancelAnimationFrame(frame);
     tick(performance.now());
   }
+  pick('timer-save').onclick = () => {
+    const seconds = Math.round(bank / 1000);
+    getSaver()?.(seconds);
+    saved = true;
+    pick('timer-alert').textContent = 'Run saved: ' + formatElapsed(seconds * 1000) + '.';
+    refresh();
+    reset.focus();
+  };
   start.onclick = () => {
+    saved = false;
     const now = performance.now();
     if (timerStart === null) timerStart = now;
     else { bank = elapsedMs(now, timerStart, bank); timerStart = null; }
     refresh();
   };
-  reset.onclick = () => { bank = 0; timerStart = null; pick('timer-alert').textContent = ''; refresh(); start.focus(); };
+  reset.onclick = () => { bank = 0; timerStart = null; saved = false; pick('timer-alert').textContent = ''; refresh(); start.focus(); };
   bpm.onchange = () => {
     tempo = normalizeBpm(bpm.value);
     bpm.value = tempo;
@@ -93,7 +108,7 @@ export function mountPacing(root, getLimit = () => null) {
   };
   refresh();
   return () => {
-    timerStart = null; bank = 0; beatStart = null; pick('timer-alert').textContent = ''; refresh();
+    timerStart = null; bank = 0; beatStart = null; saved = false; pick('timer-alert').textContent = ''; refresh();
     pick('pacing').open = false;
   };
 }

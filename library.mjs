@@ -1,4 +1,4 @@
-import { estimateSeconds, parseBackup, sample } from './model.mjs';
+import { MAX_LIMIT, MIN_LIMIT, parseBackup, plannedSeconds, sample } from './model.mjs';
 export const MAX_PIECES = 100;
 export const MAX_FILE_BYTES = 16_000_000;
 export const LIBRARY_TAG = 'airmark-library';
@@ -105,16 +105,18 @@ function parseSets(list, pieceIds) {
     if (!Array.isArray(set.pieceIds) || set.pieceIds.length > MAX_SET_PIECES ||
         new Set(set.pieceIds).size !== set.pieceIds.length || !set.pieceIds.every(id => pieceIds.has(id)))
       throw new Error('Invalid set pieces');
-    return { id: set.id, name, pieceIds: [...set.pieceIds] };
+    if (set.limit !== undefined && (!Number.isInteger(set.limit) || set.limit < MIN_LIMIT || set.limit > MAX_LIMIT))
+      throw new Error('Invalid set limit');
+    return { id: set.id, name, pieceIds: [...set.pieceIds], ...(set.limit ? { limit: set.limit } : {}) };
   });
 }
-export function saveSet(library, id, rawName, pieceIds) {
+export function saveSet(library, id, rawName, pieceIds, limit = null) {
   const name = rawName.trim().slice(0, MAX_SET_NAME);
   const known = new Set(library.pieces.map(entry => entry.id));
   const list = [...new Set(pieceIds)].filter(other => known.has(other)).slice(0, MAX_SET_PIECES);
   if (!name) throw new Error('A set needs a name');
   const sets = library.sets ?? [];
-  const set = { id, name, pieceIds: list };
+  const set = { id, name, pieceIds: list, ...(limit ? { limit } : {}) };
   if (sets.some(other => other.id === id)) return { ...library, sets: sets.map(other => other.id === id ? set : other) };
   if (sets.length >= MAX_SETS || known.has(id)) throw new Error('Could not add that set');
   return { ...library, sets: [...sets, set] };
@@ -142,5 +144,19 @@ export function composeSet(library, setId) {
 export function setSeconds(library, setId, wpm) {
   const set = library.sets?.find(other => other.id === setId);
   if (!set) return 0;
-  return set.pieceIds.reduce((total, id) => total + estimateSeconds(library.pieces.find(entry => entry.id === id).piece, wpm), 0);
+  return set.pieceIds.reduce((total, id) => total + plannedSeconds(library.pieces.find(entry => entry.id === id).piece, wpm), 0);
+}
+
+// Bring in a shared set: each piece is added as a new copy and the set points at the copies.
+export function addSharedSet(library, makeId, setId, shared) {
+  if (library.pieces.length + shared.pieces.length > MAX_PIECES) throw new Error('Too many pieces');
+  let next = library;
+  const ids = [];
+  for (const piece of shared.pieces) {
+    const id = makeId();
+    next = { ...next, pieces: [...next.pieces, { id, piece }] };
+    ids.push(id);
+  }
+  next = { ...next, activeId: ids[0] ?? next.activeId };
+  return saveSet(next, setId, shared.name, ids, shared.limit ?? null);
 }

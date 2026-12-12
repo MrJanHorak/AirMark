@@ -9,6 +9,7 @@ export function mountPrint(getPiece) {
     const piece = getPiece();
     const paper = $('paper-copy');
     paper.replaceChildren(el('h1', '', titleOf(piece)));
+    if (marked && piece.deliveries) paper.append(el('p', 'print-key', 'Delivery: ' + piece.deliveries[piece.delivery].name));
     if (marked && piece.marks.length) {
       const used = new Set(piece.marks.map(mark => mark.kind));
       paper.append(el('p', 'print-key', LEGEND.filter(([kind]) => used.has(kind))

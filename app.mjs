@@ -1,15 +1,17 @@
-import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, estimateSeconds, formatDuration, parseBackup, revise, setCueNote, stanzaGroups, toggleCue, validText } from './model.mjs';
-import { activePiece, addPiece, backupDue, backupKey, initialLibrary, libraryKey, noteChange, noteExport, readBackupState, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
+import { BREATH_KINDS, CUES, LIMIT, MAX_LINES, addDelivery, currentDelivery, deliveryNames, estimateSeconds, extractTypedMarks, formatDuration, mergeMarks, openDelivery, parseBackup, parseLimit, removeDelivery, renameDelivery, revise, setCueNote, setStressPart, stanzaGroups, toggleCue, validText, withLimit } from './model.mjs';
+import { activePiece, addPiece, backupDue, composeSet, removeSet, saveSet, setSeconds, backupKey, initialLibrary, libraryKey, noteChange, noteExport, readBackupState, LIBRARY_TAG, MAX_FILE_BYTES, MAX_PIECES, movePiece, openPiece, parseLibrary, readLibrary, removePiece, replaceActive } from './library.mjs';
 import { mountAppearance } from './appearance.mjs';
 import { $, el } from './dom.mjs';
 import { lineIndices, renderLines } from './render.mjs';
 import { mountStage } from './stage.mjs';
 import { mountPrint } from './print.mjs';
+import { decodePiece, encodePiece, SHARE_PREFIX, shareCodeFrom } from './share.mjs';
 
 let library = initialLibrary();
 let piece = activePiece(library);
 let currentCue = 'breath';
 let selectedBreath = 'breath';
+let stressMode = 'word';
 let noteMode = false;
 let noteTarget = null;
 let storageAvailable = true;
@@ -180,13 +182,43 @@ for (const kind of BREATH_KINDS) {
 types.append(choices);
 breathGroup.append(breathButton, types);
 palette.append(breathGroup);
-for (const kind of ['beat', 'hold', 'stress']) {
+for (const kind of ['beat', 'hold']) {
   palette.append(toolButton(kind, () => {
     currentCue = kind;
     noteMode = false;
     updatePalette();
   }));
 }
+// Stress has two ways to place it: on the whole word, or on letters you choose.
+const stressGroup = el('div', 'breath-group');
+const stressButton = toolButton('stress', () => { currentCue = 'stress'; noteMode = false; updatePalette(); });
+const stressTypes = el('details', 'breath-types');
+const stressSummary = el('summary', '', '▾');
+stressSummary.setAttribute('aria-label', 'Choose how to stress');
+const stressChoices = el('div', 'breath-choices');
+for (const [value, label, hint] of [['word', 'Whole word', 'tap to add or remove'], ['part', 'Part of a word', 'choose the letters']]) {
+  const button = el('button', 'breath-option');
+  button.type = 'button';
+  button.dataset.stressMode = value;
+  button.append(el('span', 'choice-mark', value === 'word' ? 'ab' : 'a·b'), el('span', '', label));
+  button.title = hint;
+  button.onclick = () => {
+    stressMode = value;
+    currentCue = 'stress';
+    noteMode = false;
+    stressTypes.open = false;
+    updatePalette();
+    stressButton.focus();
+  };
+  stressChoices.append(button);
+}
+stressTypes.append(stressSummary, stressChoices);
+stressGroup.append(stressButton, stressTypes);
+palette.append(stressGroup);
+stressTypes.addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  event.preventDefault(); stressTypes.open = false; stressSummary.focus();
+});
 function toolButton(kind, click) {
   const button = el('button', 'cue-button');
   button.type = 'button';
@@ -215,10 +247,14 @@ function updatePalette() {
   }
   for (const option of choices.children)
     option.setAttribute('aria-pressed', String(option.dataset.breath === selectedBreath));
+  for (const option of stressChoices.children)
+    option.setAttribute('aria-pressed', String(option.dataset.stressMode === stressMode));
+  stressButton.querySelector('strong').textContent = stressMode === 'part' ? 'Stress part' : 'Stress';
   $('cue-note-mode').setAttribute('aria-pressed', String(noteMode));
   $('cue-hint').textContent = noteMode
     ? 'Tap a marked word to write or change its note.'
-    : 'Pick a mark, then tap a word. Arrow keys move along a line; Enter places the mark.';
+    : currentCue === 'stress' && stressMode === 'part' ? 'Tap a word, then choose which letters to stress.'
+    : 'Pick a mark, then tap a word, or a line number for the start of the line. Arrow keys move along a line; Enter places the mark.';
 }
 $('cue-note-mode').onclick = () => { noteMode = !noteMode; updatePalette(); };
 types.addEventListener('keydown', event => {
@@ -229,6 +265,7 @@ types.addEventListener('keydown', event => {
 });
 document.addEventListener('click', event => {
   if (!types.contains(event.target)) types.open = false;
+  if (!stressTypes.contains(event.target)) stressTypes.open = false;
 });
 function openCueNote(line, word, token, marks) {
   if (!marks.length) { say('Mark this word first, then add a note to the mark.'); return; }
@@ -262,17 +299,160 @@ $('cue-dialog').addEventListener('close', () => { noteTarget = null; });
 function chooseWord(line, word, token, marks) {
   if (noteMode) { openCueNote(line, word, token, marks); return; }
   const kind = currentCue;
+  if (word === -1 && kind === 'stress') {
+    say('Stress goes on a word. Pick a pause or breath to mark the start of a line.');
+    return;
+  }
+  if (kind === 'stress' && stressMode === 'part') { openStress(line, word, token); return; }
   const wasSet = marks.some(mark => mark.kind === kind);
   remember(toggleCue(piece, line, word, kind));
   updateEditor([line, word]);
   say(CUES[kind].label + (wasSet ? ' removed.' : ' added.'));
 }
+// Choosing letters to stress: first tap starts the range, second tap ends it.
+let stressTarget = null;
+function openStress(line, word, token) {
+  const existing = piece.marks.find(m => m.line === line && m.word === word && m.kind === 'stress');
+  const range = existing ? [...(existing.part ?? [0, token.length])] : null;
+  stressTarget = { line, word, token, existing, range, anchor: null };
+  $('stress-remove').hidden = !existing;
+  paintStress();
+  $('stress-dialog').showModal();
+  $('stress-letters').querySelector('button')?.focus();
+}
+function paintStress() {
+  const { token, range } = stressTarget;
+  const box = $('stress-letters');
+  const focused = document.activeElement?.dataset?.at;
+  let at = 0;
+  box.replaceChildren(...Array.from(token, char => {
+    const from = at;
+    at += char.length;
+    const button = el('button', 'letter', char);
+    button.type = 'button';
+    button.dataset.at = from;
+    button.disabled = !/[\p{L}\p{N}]/u.test(char); // punctuation can't carry stress
+    const on = range && from >= range[0] && from < range[1];
+    button.setAttribute('aria-pressed', String(Boolean(on)));
+    button.setAttribute('aria-label', char + (on ? ', stressed' : ''));
+    button.onclick = () => {
+      const t = stressTarget;
+      if (t.anchor === null) { t.anchor = from; t.range = [from, from + char.length]; }
+      else {
+        const start = Math.min(t.anchor, from);
+        const endChar = Math.max(t.anchor, from);
+        t.range = [start, endChar + Array.from(token.slice(endChar))[0].length];
+        t.anchor = null;
+      }
+      paintStress();
+    };
+    return button;
+  }));
+  if (focused !== undefined) box.querySelector(`[data-at="${focused}"]`)?.focus();
+}
+function saveStress(part) {
+  const { line, word, token, existing } = stressTarget;
+  let next = existing ? piece : toggleCue(piece, line, word, 'stress');
+  const whole = !part || (part[0] === 0 && part[1] === token.length);
+  next = setStressPart(next, line, word, whole ? null : part);
+  remember(next);
+  $('stress-dialog').close();
+  updateEditor([line, word]);
+  say(whole ? 'Stress on the whole word.' : 'Stress on “' + token.slice(part[0], part[1]) + '”.');
+}
+$('stress-form').onsubmit = event => {
+  event.preventDefault();
+  if (!stressTarget.range) { say('Tap the letters to stress first.'); return; }
+  saveStress(stressTarget.range);
+};
+$('stress-whole').onclick = () => saveStress(null);
+$('stress-remove').onclick = () => {
+  const { line, word } = stressTarget;
+  remember(toggleCue(piece, line, word, 'stress'));
+  $('stress-dialog').close();
+  updateEditor([line, word]);
+  say('Stress removed.');
+};
+
+// Deliveries: other sets of marks for the same words.
+let deliveryAction = 'new';
+function renderDeliveries() {
+  const bar = $('delivery-bar');
+  const names = deliveryNames(piece);
+  const add = el('button', 'text-button', names.length > 1 ? 'New delivery' : 'Try another delivery');
+  add.type = 'button';
+  add.onclick = () => openDeliveryDialog('new');
+  if (names.length === 1) { bar.replaceChildren(add); return; }
+  const label = el('label', 'delivery-pick', 'Delivery ');
+  const select = el('select');
+  select.id = 'delivery-select';
+  names.forEach((name, i) => { const option = el('option', '', name); option.value = i; select.append(option); });
+  select.value = currentDelivery(piece);
+  select.onchange = () => {
+    remember(openDelivery(piece, Number(select.value)));
+    updateEditor();
+    $('delivery-select').focus();
+    say('Showing the “' + names[select.value] + '” marks.');
+  };
+  label.append(select);
+  const rename = el('button', 'text-button', 'Rename');
+  rename.type = 'button';
+  rename.onclick = () => openDeliveryDialog('rename');
+  const drop = el('button', 'text-button danger', 'Remove');
+  drop.type = 'button';
+  drop.onclick = () => {
+    const name = names[currentDelivery(piece)];
+    remember(removeDelivery(piece));
+    updateEditor();
+    say('Removed the “' + name + '” delivery. Undo brings it back.');
+  };
+  bar.replaceChildren(label, add, rename, drop);
+}
+function openDeliveryDialog(action) {
+  deliveryAction = action;
+  const renaming = action === 'rename';
+  $('delivery-heading').textContent = renaming ? 'Rename delivery' : 'New delivery';
+  $('delivery-note').hidden = renaming;
+  $('delivery-start').hidden = renaming;
+  $('delivery-name').value = renaming ? deliveryNames(piece)[currentDelivery(piece)] : '';
+  $('delivery-error').textContent = '';
+  $('delivery-dialog').showModal();
+  $('delivery-name').focus();
+}
+$('cancel-delivery').onclick = () => $('delivery-dialog').close();
+$('delivery-form').onsubmit = event => {
+  event.preventDefault();
+  const name = $('delivery-name').value;
+  try {
+    const copy = new FormData($('delivery-form')).get('delivery-start') !== 'blank';
+    remember(deliveryAction === 'rename' ? renameDelivery(piece, name) : addDelivery(piece, name, copy));
+  } catch {
+    $('delivery-error').textContent = 'Use a name this piece doesn’t already have (up to 12 deliveries).';
+    return;
+  }
+  $('delivery-dialog').close();
+  updateEditor();
+  say(deliveryAction === 'rename' ? 'Delivery renamed.' : 'Now marking the “' + name.trim() + '” delivery.');
+};
+
+function describePiece() {
+  const groups = stanzaGroups(piece.text).length;
+  const seconds = estimateSeconds(piece, stage.wpm);
+  let text = groups + (groups === 1 ? ' stanza, ' : ' stanzas, ') +
+    cueCount() + (cueCount() === 1 ? ' mark' : ' marks') + ', about ' + formatDuration(seconds) +
+    ' spoken at ' + stage.wpm + ' words a minute';
+  if (piece.limit) {
+    const over = seconds - piece.limit;
+    text += over > 0 ? ', over the ' + formatDuration(piece.limit) + ' limit by ' + formatDuration(over)
+      : ', within the ' + formatDuration(piece.limit) + ' limit';
+  }
+  $('piece-meta').textContent = text;
+  $('piece-meta').classList.toggle('is-over', Boolean(piece.limit && seconds > piece.limit));
+}
 function updateEditor(focus) {
   $('piece-title').textContent = title();
-  const groups = stanzaGroups(piece.text).length;
-  $('piece-meta').textContent = groups + (groups === 1 ? ' stanza, ' : ' stanzas, ') +
-    cueCount() + (cueCount() === 1 ? ' mark' : ' marks') + ', about ' +
-    formatDuration(estimateSeconds(piece, stage.wpm)) + ' spoken at ' + stage.wpm + ' words a minute';
+  describePiece();
+  renderDeliveries();
   $('save-status').textContent = storageConflict ? 'Saving paused. Export to keep these edits.'
     : storageAvailable ? 'Saved in this browser' : 'Not saved. Export to keep these edits.';
   renderLibrary();
@@ -281,6 +461,7 @@ function updateEditor(focus) {
     onWord: chooseWord,
     register: (line, word, button, siblings) => selectors.set(line + ':' + word, [button, siblings])
   });
+  renderSets();
   $('undo').disabled = past.length === 0;
   $('redo').disabled = future.length === 0;
   updatePalette();
@@ -318,6 +499,9 @@ function openDraft(which) {
   $('delete-piece').hidden = !editing;
   $('draft-title').value = editing ? piece.title : '';
   $('draft-text').value = editing ? piece.text : '';
+  $('draft-limit').value = editing && piece.limit ? formatDuration(piece.limit) : '';
+  $('typed-marks-on').checked = true;
+  showTypedMarks();
   $('edit-note').textContent = editing
     ? 'Marks stay on words you don’t change. A line you rewrite loses its marks; Undo brings them back.'
     : 'Paste or type the words. Line breaks and stanza gaps are kept as you write them.';
@@ -325,6 +509,14 @@ function openDraft(which) {
   $('edit-dialog').showModal();
   $(editing ? 'draft-text' : 'draft-title').focus();
 }
+// Offer to turn typed notation (/, //, ʼ, *word*) into marks when the words contain any.
+function showTypedMarks() {
+  const count = extractTypedMarks($('draft-text').value.replace(/\r\n?/g, '\n')).marks.length;
+  $('typed-marks').hidden = count === 0;
+  $('typed-marks-text').textContent = 'Turn ' + count + (count === 1 ? ' typed mark' : ' typed marks') +
+    ' (/, //, ʼ, *stress*) into marks';
+}
+$('draft-text').addEventListener('input', showTypedMarks);
 $('new').onclick = () => openDraft('new');
 $('edit').onclick = () => openDraft('edit');
 $('cancel-edit').onclick = () => $('edit-dialog').close();
@@ -350,8 +542,16 @@ $('delete-piece').onclick = () => {
 };
 $('edit-form').onsubmit = event => {
   event.preventDefault();
-  const text = $('draft-text').value.replace(/\r\n?/g, '\n');
+  const raw = $('draft-text').value.replace(/\r\n?/g, '\n');
   const newTitle = $('draft-title').value.trim();
+  const limit = parseLimit($('draft-limit').value);
+  if (limit === undefined) {
+    $('edit-error').textContent = 'Write the time limit as minutes and seconds, like 3:00, between 0:05 and 120:00.';
+    $('draft-limit').focus();
+    return;
+  }
+  const typed = $('typed-marks').hidden || !$('typed-marks-on').checked ? { text: raw, marks: [] } : extractTypedMarks(raw);
+  const text = typed.text;
   if (!validText(text)) {
     $('edit-error').textContent = 'Enter some words, up to ' + LIMIT.toLocaleString() + ' characters and ' + MAX_LINES + ' lines.';
     return;
@@ -359,14 +559,17 @@ $('edit-form').onsubmit = event => {
   const editing = mode === 'edit';
   const result = editing ? revise(piece, newTitle, text) :
     { piece: { version: 1, title: newTitle, text, marks: [] }, removed: 0 };
-  if (editing) remember(result.piece);
-  else swap(addPiece(library, makeId(), result.piece));
+  let next = withLimit(result.piece, limit);
+  if (typed.marks.length) next = parseBackup({ ...next, marks: mergeMarks(next.marks, typed.marks) });
+  if (editing) remember(next);
+  else swap(addPiece(library, makeId(), next));
   $('edit-dialog').close();
   closeLibrary();
   updateEditor();
   if (!editing) $('piece-title').focus();
-  say(result.removed ? result.removed + (result.removed === 1 ? ' mark was' : ' marks were') +
-    ' removed from words you changed. Undo brings them back.' : editing ? 'Saved.' : 'New piece ready to mark.');
+  const placed = typed.marks.length ? ' ' + typed.marks.length + (typed.marks.length === 1 ? ' typed mark' : ' typed marks') + ' placed.' : '';
+  say((result.removed ? result.removed + (result.removed === 1 ? ' mark was' : ' marks were') +
+    ' removed from words you changed. Undo brings them back.' : editing ? 'Saved.' : 'New piece ready to mark.') + placed);
 };
 
 function download(value, name) {
@@ -426,11 +629,172 @@ window.addEventListener('storage', event => {
   say('AirMark changed in another tab. Reload to get those changes, or export first to keep the edits made here.');
 });
 
+// Setlists: an ordered run of pieces, rehearsed back to back with a total time.
+let setDraft = null;
+function makeSetId() { return 'set-' + makeId().slice('piece-'.length); }
+function setSummary(set) {
+  const count = set.pieceIds.length;
+  return count + (count === 1 ? ' piece' : ' pieces') + (count ? ', about ' + formatDuration(setSeconds(library, set.id, stage.wpm)) : '');
+}
+function renderSets() {
+  const list = $('set-index');
+  const sets = library.sets ?? [];
+  list.replaceChildren(...sets.map(set => {
+    const item = el('li', 'set-item');
+    const name = el('button', 'piece-link', set.name);
+    name.type = 'button';
+    name.setAttribute('aria-label', 'Edit set ' + set.name);
+    name.onclick = () => openSetDialog(set);
+    const meta = el('span', 'set-meta', setSummary(set));
+    const run = el('button', 'text-button', 'Rehearse');
+    run.type = 'button';
+    run.disabled = !set.pieceIds.length;
+    run.setAttribute('aria-label', 'Rehearse set ' + set.name);
+    run.onclick = () => {
+      const composed = composeSet(library, set.id);
+      closeLibrary();
+      stage.open({ piece: composed.piece, headings: composed.headings });
+    };
+    item.append(name, meta, run);
+    return item;
+  }));
+}
+function openSetDialog(set) {
+  setDraft = set ? { id: set.id, pieceIds: [...set.pieceIds] } : { id: null, pieceIds: [] };
+  $('set-heading').textContent = set ? 'Edit set' : 'New set';
+  $('set-name').value = set?.name ?? '';
+  $('set-delete').hidden = !set;
+  $('set-error').textContent = '';
+  paintSetDraft();
+  $('set-dialog').showModal();
+  $('set-name').focus();
+}
+function paintSetDraft(focusAt) {
+  const titleOf = id => library.pieces.find(entry => entry.id === id)?.piece.title || 'Untitled';
+  const ids = setDraft.pieceIds;
+  $('set-pieces').replaceChildren(...ids.map((id, index) => {
+    const item = el('li');
+    item.append(el('span', 'set-piece-name', titleOf(id)));
+    for (const [glyph, label, delta] of [['↑', 'Move up', -1], ['↓', 'Move down', 1], ['✕', 'Take out', 0]]) {
+      const button = el('button', 'move', glyph);
+      button.type = 'button';
+      button.dataset.at = index + ':' + delta;
+      button.setAttribute('aria-label', label + ': ' + titleOf(id));
+      button.disabled = (delta === -1 && index === 0) || (delta === 1 && index === ids.length - 1);
+      button.onclick = () => {
+        if (delta) { const [moved] = ids.splice(index, 1); ids.splice(index + delta, 0, moved); paintSetDraft((index + delta) + ':' + delta); }
+        else { ids.splice(index, 1); paintSetDraft(); $('set-add').focus(); }
+      };
+      item.append(button);
+    }
+    return item;
+  }));
+  if (!ids.length) $('set-pieces').append(el('li', 'set-empty', 'No pieces yet. Add them below.'));
+  const add = $('set-add');
+  const first = el('option', '', 'Choose a piece…');
+  first.value = '';
+  add.replaceChildren(first, ...library.pieces.filter(entry => !ids.includes(entry.id)).map(entry => {
+    const option = el('option', '', entry.piece.title || 'Untitled');
+    option.value = entry.id;
+    return option;
+  }));
+  const seconds = ids.reduce((n, id) => n + estimateSeconds(library.pieces.find(entry => entry.id === id).piece, stage.wpm), 0);
+  $('set-total').textContent = ids.length ? 'About ' + formatDuration(seconds) + ' in all, at ' + stage.wpm + ' words a minute.' : '';
+  if (focusAt) $('set-pieces').querySelector(`[data-at="${focusAt}"]:not(:disabled)`)?.focus();
+}
+$('set-add').onchange = event => {
+  if (!event.target.value) return;
+  setDraft.pieceIds.push(event.target.value);
+  paintSetDraft();
+  $('set-add').focus();
+};
+$('new-set').onclick = () => openSetDialog(null);
+$('cancel-set').onclick = () => $('set-dialog').close();
+$('set-form').onsubmit = event => {
+  event.preventDefault();
+  const name = $('set-name').value;
+  if (!name.trim()) { $('set-error').textContent = 'Give the set a name.'; return; }
+  try { swapLibrary(saveSet(library, setDraft.id ?? makeSetId(), name, setDraft.pieceIds)); }
+  catch { $('set-error').textContent = 'AirMark holds up to 50 sets.'; return; }
+  $('set-dialog').close();
+  updateEditor();
+  say('Set saved.');
+};
+$('set-delete').onclick = () => {
+  const before = library;
+  swapLibrary(removeSet(library, setDraft.id));
+  const after = library;
+  $('set-dialog').close();
+  updateEditor();
+  say('Set deleted.', { label: 'Undo', run() {
+    if (library !== after) { say('Something changed after the delete, so it can’t be undone now.'); return; }
+    swapLibrary(before); updateEditor(); say('Set restored.');
+  } });
+};
+// Sets change the library, not the open piece, so the piece's undo history stays.
+function swapLibrary(next) {
+  library = next;
+  persist();
+}
+
+// Share links: the piece rides inside the link, after the #.
+$('share').onclick = async () => {
+  try {
+    const link = location.origin + location.pathname + '#' + SHARE_PREFIX + await encodePiece(piece);
+    $('share-link').value = link;
+    $('share-status').textContent = link.length > 6000 ? 'This is a long piece, so the link is long. Some apps may cut it off; Copy link is the safest way to send it.' : '';
+    $('share-native').hidden = !navigator.share;
+    $('share-dialog').showModal();
+    $('share-copy').focus();
+  } catch { say('This browser can’t make share links. Export the piece instead.'); }
+};
+$('cancel-share').onclick = () => $('share-dialog').close();
+$('share-copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('share-link').value); $('share-status').textContent = 'Link copied.'; }
+  catch { $('share-link').select(); $('share-status').textContent = 'Select the link and copy it.'; }
+};
+$('share-native').onclick = () => {
+  navigator.share({ title: title(), url: $('share-link').value }).catch(() => {});
+};
+let incoming = null;
+function clearHash() { history.replaceState(null, '', location.pathname + location.search); }
+async function receiveShared() {
+  const code = shareCodeFrom(location.hash);
+  if (!code) return;
+  try { incoming = await decodePiece(code); }
+  catch { clearHash(); say('That share link is incomplete or damaged. Ask for it again.'); return; }
+  const words = incoming.text.split('\n');
+  $('incoming-heading').textContent = 'Add “' + (incoming.title || 'Untitled piece') + '”?';
+  $('incoming-summary').textContent = 'Someone shared this piece with ' + incoming.marks.length +
+    (incoming.marks.length === 1 ? ' mark' : ' marks') + '. Adding it puts a copy in your pieces; nothing is sent anywhere.';
+  renderLines($('incoming-preview'), incoming, words.map((_, i) => i).slice(0, 12), 'marked');
+  $('incoming-dialog').showModal();
+  $('incoming-add').focus();
+}
+$('incoming-skip').onclick = () => { incoming = null; clearHash(); $('incoming-dialog').close(); };
+$('incoming-add').onclick = () => {
+  if (library.pieces.length >= MAX_PIECES) {
+    $('incoming-summary').textContent = 'You have ' + MAX_PIECES + ' pieces, the most AirMark holds. Delete one, then open the link again.';
+    return;
+  }
+  swap(addPiece(library, makeId(), incoming));
+  const name = incoming.title || 'an untitled piece';
+  incoming = null;
+  clearHash();
+  $('incoming-dialog').close();
+  updateEditor();
+  $('piece-title').focus();
+  say('Added ' + name + '.');
+};
+$('incoming-dialog').addEventListener('cancel', () => { incoming = null; clearHash(); });
+window.addEventListener('hashchange', receiveShared);
+
 const stage = mountStage({ getPiece: () => piece, onClose: () => updateEditor() });
 mountPrint(() => piece);
 updateEditor();
 showBackupNudge();
 if (openingNotice) say(openingNotice);
+receiveShared();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
 }

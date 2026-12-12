@@ -17,7 +17,13 @@ export function beatIndex(elapsed, bpm) {
   return Math.floor(Math.max(0, elapsed) * normalizeBpm(bpm) / 60_000) % 4;
 }
 
-export function mountPacing(root) {
+// How the timer compares with a time limit: 'near' in the last 15 seconds, then 'over'.
+export function limitState(ms, limit) {
+  if (!limit) return 'none';
+  const seconds = ms / 1000;
+  return seconds >= limit ? 'over' : seconds >= limit - 15 ? 'near' : 'under';
+}
+export function mountPacing(root, getLimit = () => null) {
   const pick = id => root.querySelector('#' + id);
   const timer = pick('timer-display'), start = pick('timer-toggle'), reset = pick('timer-reset');
   const pulse = pick('pulse-toggle'), bpm = pick('tempo');
@@ -26,8 +32,20 @@ export function mountPacing(root) {
   let timerStart = null, bank = 0, beatStart = null, frame = null;
   let tempo = DEFAULT_BPM, lastSecond = '', lastBeat = -1;
   function paint(now) {
-    const currentTime = formatElapsed(elapsedMs(now, timerStart, bank));
-    if (currentTime !== lastSecond) { timer.textContent = currentTime; dockTime.textContent = currentTime; lastSecond = currentTime; }
+    const ms = elapsedMs(now, timerStart, bank);
+    const currentTime = formatElapsed(ms);
+    if (currentTime !== lastSecond) {
+      const limit = getLimit();
+      const state = limitState(ms, limit);
+      timer.textContent = currentTime;
+      dockTime.textContent = currentTime + (limit ? ' of ' + formatElapsed(limit * 1000) : '');
+      for (const node of [timer, dockTime]) node.dataset.limit = state;
+      if (state !== timer.dataset.announced && (state === 'near' || state === 'over')) {
+        pick('timer-alert').textContent = state === 'near' ? '15 seconds left.' : 'Over the time limit.';
+      }
+      timer.dataset.announced = state;
+      lastSecond = currentTime;
+    }
     const currentBeat = beatStart === null ? -1 : beatIndex(now - beatStart, tempo);
     if (currentBeat !== lastBeat) {
       dots.forEach((dot, i) => dot.classList.toggle('is-beat', i === currentBeat));
@@ -41,6 +59,9 @@ export function mountPacing(root) {
     if (timerStart !== null || beatStart !== null) frame = requestAnimationFrame(tick);
   }
   function refresh() {
+    const limit = getLimit();
+    pick('timer-limit').textContent = limit ? 'Limit ' + formatElapsed(limit * 1000) : '';
+    lastSecond = '';
     dockTime.hidden = timerStart === null && bank === 0;
     dockBeat.hidden = beatStart === null;
     dock.hidden = dockTime.hidden && dockBeat.hidden;
@@ -58,7 +79,7 @@ export function mountPacing(root) {
     else { bank = elapsedMs(now, timerStart, bank); timerStart = null; }
     refresh();
   };
-  reset.onclick = () => { bank = 0; timerStart = null; refresh(); start.focus(); };
+  reset.onclick = () => { bank = 0; timerStart = null; pick('timer-alert').textContent = ''; refresh(); start.focus(); };
   bpm.onchange = () => {
     tempo = normalizeBpm(bpm.value);
     bpm.value = tempo;
@@ -72,7 +93,7 @@ export function mountPacing(root) {
   };
   refresh();
   return () => {
-    timerStart = null; bank = 0; beatStart = null; refresh();
+    timerStart = null; bank = 0; beatStart = null; pick('timer-alert').textContent = ''; refresh();
     pick('pacing').open = false;
   };
 }

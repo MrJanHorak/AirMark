@@ -9,12 +9,14 @@ export function mountStage({ getPiece, onClose }) {
   let wordsOnly = false;
   let rehearsalMode = 'teleprompter';
   let stanza = 0;
-  const resetPacing = mountPacing($('stage'));
+  // What is being rehearsed: one piece, or a setlist composed into one run with titles.
+  let source = { piece: getPiece(), headings: null, limit: null };
+  const resetPacing = mountPacing($('stage'), () => source.limit);
   const scrollLabels = { ready: 'Start', running: 'Pause', paused: 'Resume', finished: 'Again' };
   const scrollStates = { ready: 'Ready', running: 'Scrolling', paused: 'Paused', finished: 'End of poem' };
   // Pixels the reader must travel per spoken word on this screen at this text size.
   function pixelsPerWord() {
-    const words = wordCount(getPiece().text);
+    const words = wordCount(source.piece.text);
     return words ? $('stage-lines').offsetHeight / words : 0;
   }
   const prompter = mountPrompter($('stage-reader'), phase => {
@@ -81,14 +83,20 @@ export function mountStage({ getPiece, onClose }) {
   function renderRehearsal({ top = true } = {}) {
     const reader = $('stage-reader');
     const held = reader.scrollTop;
-    const piece = getPiece();
+    const piece = source.piece;
     const groups = stanzaGroups(piece.text);
     const automatic = rehearsalMode === 'teleprompter';
     reader.dataset.mode = rehearsalMode;
     $('stage-title').textContent = piece.title || 'Untitled piece';
     $('stage-count').textContent = automatic ? '' : 'Stanza ' + (stanza + 1) + ' of ' + groups.length;
-    renderLines($('stage-lines'), piece, automatic ? lineIndices(piece) : groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage');
-    if (automatic) groups.forEach(group => $('stage-lines').children[group[0]]?.setAttribute('data-stanza', ''));
+    renderLines($('stage-lines'), piece, automatic ? lineIndices(piece) : groups[stanza] ?? [], wordsOnly ? 'clean' : 'stage',
+      { headings: source.headings });
+    // Stanza starts are the jump targets for pedals; a piece's title counts as its start.
+    if (automatic) groups.forEach(group => {
+      const lines = $('stage-lines');
+      (lines.querySelector(`[data-heading-for="${group[0]}"]`) ?? lines.querySelector(`[data-line="${group[0]}"]`))
+        ?.setAttribute('data-stanza', '');
+    });
     $('stage-clean').setAttribute('aria-pressed', String(wordsOnly));
     $('prev').disabled = stanza === 0;
     $('next').disabled = stanza >= groups.length - 1;
@@ -100,7 +108,7 @@ export function mountStage({ getPiece, onClose }) {
   }
   function moveStanza(delta) {
     const next = stanza + delta;
-    if (next < 0 || next >= stanzaGroups(getPiece().text).length) return;
+    if (next < 0 || next >= stanzaGroups(source.piece.text).length) return;
     const active = document.activeElement;
     stanza = next;
     renderRehearsal();
@@ -124,7 +132,9 @@ export function mountStage({ getPiece, onClose }) {
     rehearsalMode = event.target.value === 'manual' ? 'manual' : 'teleprompter';
     renderRehearsal();
   };
-  $('rehearse').onclick = () => {
+  function open(next) {
+    source = { headings: null, limit: null, ...next };
+    resetPacing(); // also shows this piece's time limit on the timer
     stanza = 0;
     wordsOnly = false;
     $('stage-key').open = false;
@@ -134,7 +144,8 @@ export function mountStage({ getPiece, onClose }) {
     prompter.reset();
     renderRehearsal();
     $(rehearsalMode === 'teleprompter' ? 'scroll-toggle' : 'stage-reader').focus();
-  };
+  }
+  $('rehearse').onclick = () => { const piece = getPiece(); open({ piece, limit: piece.limit ?? null }); };
   $('close-stage').onclick = () => $('stage').close();
   $('stage').addEventListener('close', () => { prompter.reset(); resetPacing(); releaseScreen(); onClose(); });
   // In scrolling mode, a pedal or Page key jumps to the next or previous stanza.
@@ -173,5 +184,5 @@ export function mountStage({ getPiece, onClose }) {
       event.preventDefault(); moveStanza(event.key === 'ArrowLeft' ? -1 : 1);
     }
   });
-  return { get wpm() { return wpm; } };
+  return { open, get wpm() { return wpm; } };
 }

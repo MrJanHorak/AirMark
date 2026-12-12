@@ -344,3 +344,61 @@ textarea { resize: vertical; font: 1.05rem/1.6 var(--text); }
 
 /* Atkinson's slashed zero reads as Ø in short figures; numbers use the text face. */
 .line-num, #timer-display, .pacing-dock, .pulse-dot, .scroll-speed span { font-family: var(--text); font-variant-numeric: tabular-nums lining-nums; }
+
+/* Marks at the start of a line: the line number is the button that places them. */
+button.line-num { border: 0; background: none; padding: 0 2px; border-radius: 3px; cursor: pointer; }
+button.line-num:hover { color: var(--pencil); background: var(--pencil-wash); }
+.line-start { margin-inline-end: .2em; }
+.line-start .cue-mark { margin-inline-start: 0; }
+
+/* Deliveries and time limits, under the title */
+.delivery-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 16px; margin: -14px 0 16px; font-size: .88rem; }
+.delivery-pick { display: inline-flex; align-items: center; gap: 8px; color: var(--quiet); }
+.delivery-pick select { font: 600 .95rem var(--text); color: var(--ink); padding: .25em .4em; }
+.piece-meta.is-over { color: var(--danger); }
+
+/* Sets in the library */
+#sets-title { margin-top: 6px; }
+.set-list { list-style: none; margin: 0; padding: 0; }
+.set-item { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; padding: 2px 0 6px; }
+.set-item .piece-link { grid-column: 1; min-height: 34px; padding-bottom: 0; }
+.set-item .text-button { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: .85rem; }
+.set-meta { grid-column: 1; color: var(--quiet); font-size: .8rem; }
+
+/* Dialog pieces */
+.check { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; margin: 10px 0 0 !important; }
+dialog .check input { display: inline-block; width: auto; margin: 0; accent-color: var(--pencil); }
+.optional { color: var(--quiet); font-weight: 400; font-size: .85rem; margin-left: 4px; }
+dialog .short-input { width: 8em; }
+.choice-group { border: 0; padding: 0; margin: 14px 0 0; }
+.choice-group legend { font-weight: 700; font-size: .9rem; padding: 0; }
+.set-label { font-weight: 700; font-size: .9rem; margin: 14px 0 6px; }
+.set-pieces { margin: 0; padding: 0 0 0 1.4em; }
+.set-pieces li { display: flex; align-items: center; gap: 2px; min-height: 36px; font-family: var(--text); }
+.set-piece-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.set-empty { color: var(--quiet); font: .88rem var(--ui) !important; list-style: none; margin-left: -1.4em; }
+.stress-letters { display: flex; flex-wrap: wrap; gap: 4px; margin: 14px 0 4px; }
+.letter {
+  min-width: 2.4rem; height: 3rem; padding: 0 6px; border: 1px solid var(--edge); border-radius: 6px;
+  background: var(--paper); font: 1.5rem var(--text);
+}
+.letter[aria-pressed="true"] { border-color: var(--pencil); background: var(--pencil-wash); text-decoration: underline 2px var(--pencil); text-underline-offset: .18em; }
+.incoming-preview { max-height: 40vh; overflow: auto; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 8px; font: 1.05rem/1.6 var(--text); }
+#share-link { font-size: .85rem; }
+
+/* Rehearsal: titles between pieces of a set, and the time limit on the timer */
+.run-title { margin: 1.2em 0 .4em; font: italic 500 .55em var(--text); color: var(--stage-quiet); }
+.stage-lines > .run-title:first-child { margin-top: 0; }
+.timer-limit { display: block; color: var(--stage-quiet); font-size: .85rem; min-height: 1.2em; }
+#timer-display[data-limit="near"], #dock-time[data-limit="near"] { color: #f0c36a; }
+#timer-display[data-limit="over"], #dock-time[data-limit="over"] { color: #ff8c84; font-weight: 700; }
+.stage.is-light #timer-display[data-limit="near"], .stage.is-light #dock-time[data-limit="near"] { color: #8a5a00; }
+.stage.is-light #timer-display[data-limit="over"], .stage.is-light #dock-time[data-limit="over"] { color: #b3261e; }
+@media (max-width: 720px) {
+  .delivery-bar { margin-top: -10px; }
+  .action { padding: 0 9px; }
+}
+
+/* More short figures in the text face, for the same slashed-zero reason as above */
+.set-meta, #set-total, .optional, #draft-limit, .timer-limit { font-family: var(--text); font-variant-numeric: lining-nums; }
+.letter:disabled { opacity: .35; border-style: dashed; }

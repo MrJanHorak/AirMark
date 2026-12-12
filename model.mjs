@@ -30,17 +30,22 @@ export function validText(value) {
   return typeof value === 'string' && value.length <= LIMIT &&
     value.split('\n').length <= MAX_LINES && /\S/u.test(value) && !value.includes('\r');
 }
-export function parseBackup(value) {
-  if (!value || value.version !== 1 || typeof value.title !== 'string' ||
-      value.title.length > 100 || !validText(value.text) || !Array.isArray(value.marks) ||
-      value.marks.length > LIMIT) throw new Error('Invalid AirMark backup');
-  const counts = value.text.split('\n').map(l => tokens(l).filter(hasWord).length);
+export const MAX_LIMIT = 7200, MIN_LIMIT = 5;
+export const MAX_DELIVERIES = 12, MAX_DELIVERY_NAME = 40;
+// A mark at word -1 sits at the start of its line, before the first word. Only pauses and
+// breaths go there; stress always belongs to a word.
+export const LINE_START = -1;
+const lineWords = text => text.split('\n').map(l => tokens(l).filter(hasWord));
+function parseMarks(text, list) {
+  if (!Array.isArray(list) || list.length > LIMIT) throw new Error('Invalid cues');
+  const words = lineWords(text);
   const known = new Set();
   const breathGaps = new Set();
-  const marks = value.marks.map(m => {
+  return list.map(m => {
     if (!m || typeof m.kind !== 'string' || !Object.hasOwn(CUES, m.kind) || !Number.isInteger(m.line) ||
-        !Number.isInteger(m.word) || m.line < 0 || m.line >= counts.length ||
-        m.word < 0 || m.word >= counts[m.line]) throw new Error('Invalid cue');
+        !Number.isInteger(m.word) || m.line < 0 || m.line >= words.length ||
+        m.word < LINE_START || m.word >= words[m.line].length ||
+        (m.word === LINE_START && (m.kind === 'stress' || !words[m.line].length))) throw new Error('Invalid cue');
     const key = keyFor(m.line, m.word, m.kind);
     if (known.has(key)) throw new Error('Duplicate cue');
     known.add(key);
@@ -52,10 +57,43 @@ export function parseBackup(value) {
     if (m.note !== undefined && (typeof m.note !== 'string' || m.note.length > MAX_NOTE || /[\r\n]/u.test(m.note))) {
       throw new Error('Invalid cue note');
     }
+    let part;
+    if (m.part !== undefined) {
+      const size = m.word >= 0 ? words[m.line][m.word].length : 0;
+      if (m.kind !== 'stress' || !Array.isArray(m.part) || m.part.length !== 2 ||
+          !m.part.every(Number.isInteger) || m.part[0] < 0 || m.part[0] >= m.part[1] || m.part[1] > size)
+        throw new Error('Invalid stressed part');
+      part = [m.part[0], m.part[1]];
+    }
     const note = m.note?.trim();
-    return { line: m.line, word: m.word, kind: m.kind, ...(note ? { note } : {}) };
+    return { line: m.line, word: m.word, kind: m.kind, ...(part ? { part } : {}), ...(note ? { note } : {}) };
   });
-  return { version: 1, title: value.title, text: value.text, marks };
+}
+export function parseBackup(value) {
+  if (!value || value.version !== 1 || typeof value.title !== 'string' ||
+      value.title.length > 100 || !validText(value.text)) throw new Error('Invalid AirMark backup');
+  const marks = parseMarks(value.text, value.marks);
+  const out = { version: 1, title: value.title, text: value.text, marks };
+  if (value.limit !== undefined) {
+    if (!Number.isInteger(value.limit) || value.limit < MIN_LIMIT || value.limit > MAX_LIMIT) throw new Error('Invalid time limit');
+    out.limit = value.limit;
+  }
+  if (value.deliveries !== undefined) {
+    const list = value.deliveries;
+    if (!Array.isArray(list) || list.length < 2 || list.length > MAX_DELIVERIES ||
+        !Number.isInteger(value.delivery) || value.delivery < 0 || value.delivery >= list.length)
+      throw new Error('Invalid deliveries');
+    const names = new Set();
+    out.deliveries = list.map((entry, i) => {
+      const name = typeof entry?.name === 'string' ? entry.name.trim() : '';
+      if (!name || name.length > MAX_DELIVERY_NAME || names.has(name.toLocaleLowerCase())) throw new Error('Invalid delivery name');
+      names.add(name.toLocaleLowerCase());
+      // The open delivery's marks live in `marks`; its copy in the list is not trusted.
+      return { name, marks: i === value.delivery ? marks : parseMarks(value.text, entry.marks) };
+    });
+    out.delivery = value.delivery;
+  }
+  return out;
 }
 export function toggleCue(piece, line, word, kind) {
   const atWord = m => m.line === line && m.word === word;
@@ -70,8 +108,71 @@ export function setCueNote(piece, line, word, kind, input) {
   const note = input.replace(/[\r\n]/g, ' ').trim().slice(0, MAX_NOTE);
   return { ...piece, marks: piece.marks.map(m => {
     if (m.line !== line || m.word !== word || m.kind !== kind) return m;
-    return { line, word, kind, ...(note ? { note } : {}) };
+    const { note: _old, ...rest } = m;
+    return { ...rest, ...(note ? { note } : {}) };
   }) };
+}
+// Stress just part of a word, given as [from, to) letter offsets; null stresses all of it.
+export function setStressPart(piece, line, word, part) {
+  return { ...piece, marks: piece.marks.map(m => {
+    if (m.line !== line || m.word !== word || m.kind !== 'stress') return m;
+    const { part: _old, ...rest } = m;
+    return part ? { ...rest, part: [part[0], part[1]] } : rest;
+  }) };
+}
+
+// Time limits are typed as m:ss, or as plain minutes ("3" or "2.5").
+export function parseLimit(input) {
+  const text = String(input ?? '').trim();
+  if (!text) return null;
+  let seconds;
+  const clock = text.match(/^(\d{1,3}):([0-5]\d)$/);
+  if (clock) seconds = Number(clock[1]) * 60 + Number(clock[2]);
+  else if (/^\d{1,3}(\.\d+)?$/.test(text)) seconds = Math.round(Number(text) * 60);
+  else return undefined;
+  return seconds >= MIN_LIMIT && seconds <= MAX_LIMIT ? seconds : undefined;
+}
+export function withLimit(piece, seconds) {
+  const { limit: _old, ...rest } = piece;
+  return seconds ? { ...rest, limit: seconds } : rest;
+}
+
+// Deliveries: other sets of marks for the same words. `marks` is always the open one.
+const deliveryList = piece => piece.deliveries ?? [{ name: 'First reading', marks: piece.marks }];
+export function deliveryNames(piece) { return deliveryList(piece).map(entry => entry.name); }
+export function currentDelivery(piece) { return piece.deliveries ? piece.delivery : 0; }
+function storeOpen(piece) {
+  if (!piece.deliveries) return piece;
+  return { ...piece, deliveries: piece.deliveries.map((entry, i) => i === piece.delivery ? { ...entry, marks: piece.marks } : entry) };
+}
+export function addDelivery(piece, rawName, copyMarks = true) {
+  const name = rawName.trim().slice(0, MAX_DELIVERY_NAME);
+  const list = deliveryList(storeOpen(piece));
+  if (!name || list.length >= MAX_DELIVERIES || list.some(entry => entry.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
+    throw new Error('Could not add that delivery');
+  const marks = copyMarks ? piece.marks : [];
+  return { ...piece, marks, deliveries: [...list, { name, marks }], delivery: list.length };
+}
+export function openDelivery(piece, index) {
+  const list = deliveryList(storeOpen(piece));
+  if (!piece.deliveries || index < 0 || index >= list.length) return piece;
+  return { ...piece, deliveries: list, delivery: index, marks: list[index].marks };
+}
+export function renameDelivery(piece, rawName) {
+  const name = rawName.trim().slice(0, MAX_DELIVERY_NAME);
+  const list = deliveryList(storeOpen(piece));
+  const at = currentDelivery(piece);
+  if (!name || list.some((entry, i) => i !== at && entry.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
+    throw new Error('Could not rename that delivery');
+  return { ...piece, deliveries: list.map((entry, i) => i === at ? { ...entry, name } : entry), delivery: at };
+}
+export function removeDelivery(piece) {
+  if (!piece.deliveries) return piece;
+  const list = storeOpen(piece).deliveries.filter((_, i) => i !== piece.delivery);
+  const next = Math.min(piece.delivery, list.length - 1);
+  const { deliveries: _d, delivery: _i, ...rest } = piece;
+  if (list.length === 1) return { ...rest, marks: list[0].marks };
+  return { ...rest, deliveries: list, delivery: next, marks: list[next].marks };
 }
 const words = line => tokens(line).filter(hasWord);
 const plain = word => word.toLocaleLowerCase().replace(/[^\p{L}\p{N}']+/gu, '');
@@ -134,13 +235,25 @@ export function revise(piece, title, rawText) {
       if (map) edited.set(i, { line: to[n], map });
     });
   }
-  const marks = piece.marks.flatMap(m => {
+  const oldWords = lineWords(piece.text), nextWords = lineWords(text);
+  const carry = list => list.flatMap(m => {
     if (exact.has(m.line)) return [{ ...m, line: exact.get(m.line) }];
     const pair = edited.get(m.line);
-    if (pair?.map.has(m.word)) return [{ ...m, line: pair.line, word: pair.map.get(m.word) }];
-    return [];
+    if (!pair) return [];
+    if (m.word === LINE_START) return [{ ...m, line: pair.line }];
+    if (!pair.map.has(m.word)) return [];
+    const word = pair.map.get(m.word);
+    const moved = { ...m, line: pair.line, word };
+    // Letter offsets only make sense if the word is spelled exactly the same.
+    if (moved.part && oldWords[m.line][m.word] !== nextWords[pair.line][word]) delete moved.part;
+    return [moved];
   });
-  return { piece: { ...piece, title, text, marks }, removed: piece.marks.length - marks.length };
+  const stored = storeOpen(piece);
+  const marks = carry(piece.marks);
+  const result = { ...piece, title, text, marks };
+  if (stored.deliveries) result.deliveries = stored.deliveries.map((entry, i) =>
+    ({ ...entry, marks: i === piece.delivery ? marks : carry(entry.marks) }));
+  return { piece: result, removed: piece.marks.length - marks.length };
 }
 export function stanzaGroups(text) {
   const result = [];
@@ -165,4 +278,63 @@ export function formatDuration(seconds) {
 }
 export function wordCount(text) {
   return text.split('\n').reduce((n, line) => n + tokens(line).filter(hasWord).length, 0);
+}
+
+// Typed marks: standalone / and // become pauses, a standalone breath mark (ʼ ' ’ ✓) a
+// breath, and *word* or _word_ stress (be*fore* stresses part of the word). A mark typed
+// before the first word of a line goes at the line start.
+const TYPED = new Map([['/', 'beat'], ['//', 'hold'], ['ʼ', 'breath'], ["'", 'breath'], ['’', 'breath'], ['✓', 'breath']]);
+const letters = /[\p{L}\p{N}]/u;
+function typedStress(token) {
+  for (const marker of ['*', '_']) {
+    const first = token.indexOf(marker), last = token.lastIndexOf(marker);
+    if (first === -1 || first === last || token.split(marker).length !== 3) continue;
+    const clean = token.slice(0, first) + token.slice(first + 1, last) + token.slice(last + 1);
+    if (!hasWord(clean) || !letters.test(clean.slice(first, last - 1))) continue;
+    const from = first, to = last - 1;
+    const outside = clean.slice(0, from) + clean.slice(to);
+    return { clean, part: letters.test(outside) ? [from, to] : null };
+  }
+  return null;
+}
+export function extractTypedMarks(source) {
+  const marks = [];
+  const lines = source.split('\n').map((line, li) => {
+    const out = [];
+    let words = 0, dropSpace = false;
+    for (const token of tokens(line)) {
+      const kind = TYPED.get(token);
+      if (kind) {
+        // Take the mark and the space before it; at the line start, the space after it.
+        if (words && !hasWord(out[out.length - 1])) out.pop();
+        dropSpace = !words;
+        marks.push({ line: li, word: words - 1, kind });
+        continue;
+      }
+      if (!hasWord(token)) { if (!dropSpace) out.push(token); dropSpace = false; continue; }
+      dropSpace = false;
+      const stress = typedStress(token);
+      if (stress) marks.push({ line: li, word: words, kind: 'stress', ...(stress.part ? { part: stress.part } : {}) });
+      out.push(stress ? stress.clean : token);
+      words++;
+    }
+    return { text: out.join(''), words };
+  });
+  const text = lines.map(line => line.text).join('\n');
+  // Later marks win: one mark per kind per gap, and one breath per gap.
+  const placed = new Map();
+  for (const mark of marks) {
+    if (mark.word === LINE_START && !lines[mark.line].words) continue;
+    const gap = mark.line + ':' + mark.word;
+    const slot = BREATH_KINDS.includes(mark.kind) ? gap + ':breath' : gap + ':' + mark.kind;
+    placed.delete(slot);
+    placed.set(slot, mark);
+  }
+  return { text, marks: [...placed.values()] };
+}
+// Typed marks win over existing marks of the same kind (or any breath) at the same place.
+export function mergeMarks(existing, added) {
+  const slot = m => m.line + ':' + m.word + ':' + (BREATH_KINDS.includes(m.kind) ? 'breath' : m.kind);
+  const taken = new Set(added.map(slot));
+  return [...existing.filter(m => !taken.has(slot(m))), ...added];
 }

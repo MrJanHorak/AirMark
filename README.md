@@ -1,21 +1,27 @@
 # AirMark
 
-Mark how you want to say a poem or verse, rehearse it on a teleprompter, and print it.
+Mark how you want to say a poem or verse, rehearse it on a teleprompter, and print it. Use it at https://mrjanhorak.github.io/AirMark/.
 
 **Run it:** from this folder, run `python -m http.server 8000` and open http://localhost:8000. Nothing to install and no account. Tests: `node --test` (Node.js 20+). Browser tests: `npm install --no-save playwright && npx playwright install chromium && node --test e2e/smoke.mjs`. Both run on GitHub for every push and pull request. Once it has loaded over http(s), AirMark keeps working offline and can be installed to a phone's home screen.
 
 ## Marking
 
-Pick a mark, then tap a word. Pauses and breaths go after the word; stress goes on it.
+Pick a mark, then tap a word. Pauses and breaths go after the word; stress goes on it. To put a pause or breath before the first word of a line, tap the line number.
 
 | Mark | Means |
 | --- | --- |
 | ʼ | Breath. Use the arrow beside it for inhale, exhale or sigh. |
 | / | Short pause |
 | // | Long pause. Silence for the listener, not a held breath. |
-| underline | Stress |
+| underline | Stress. Use the arrow beside it to stress only some letters (*be*fore). |
+
+**Typing marks:** you can also type them into the words in **Edit words**: `/` and `//` on their own for pauses, a standalone `ʼ`, `'` or `✓` for a breath, and `*word*` or `_word_` for stress (`be*fore*` stresses part of a word). AirMark offers to turn them into marks when you save, and you can say no if your poem uses slashes on purpose.
 
 Arrow keys move along a line and Enter places the mark. **Add note** puts a short delivery note on a word that already has a mark. Edits to the words keep marks on words you didn't change; a line you rewrite loses its marks, and Undo brings them back.
+
+**Deliveries:** **Try another delivery** keeps a second set of marks for the same words, such as a slower reading for a mic, starting blank or from a copy. Switch between them under the title. Editing the words updates every delivery.
+
+**Time limits:** give a piece a limit, such as `3:00`, in **Edit words**. The piece then shows its estimated length against the limit, and the rehearsal timer warns you 15 seconds before the limit and again when you go over.
 
 ## Rehearsing
 
@@ -23,9 +29,13 @@ Arrow keys move along a line and Enter places the mark. **Add note** puts a shor
 
 **Timer and pulse** has an elapsed timer and a silent visual four-count (40–160 BPM). Neither moves the words.
 
+**Sets:** under **Sets**, put pieces in order for a performance and see the total time. **Rehearse** on a set runs every piece back to back, with each title between them.
+
 ## Pieces and backups
 
 Pieces stay in this browser. Open one from **Pieces**; the open piece can be moved up or down, and **Edit words → Delete piece** removes it (Undo appears right after). If you've edited for a week without exporting, AirMark suggests a backup. **Backup** exports every piece or just the open one, and imports either kind. Clearing site data or switching browsers loses pieces that haven't been exported. Nothing is uploaded and the microphone is never used.
+
+**Share** makes a link with the piece packed inside it, after the `#`, which browsers never send to a server. Whoever opens it is asked whether to add a copy to their pieces. Later changes you make don't reach their copy.
 
 ## Printing
 

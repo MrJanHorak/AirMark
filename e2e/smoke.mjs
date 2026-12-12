@@ -220,3 +220,110 @@ test('a share link adds the piece on another device', async () => {
   assert.equal(new URL(reader.url()).hash, '');
   await other.close();
 });
+
+test('memorization mode hides words and a tap reveals one', async () => {
+  const { context, page, errors } = await open();
+  await page.click('#rehearse');
+  await page.selectOption('#memory-level', '2');
+  const first = page.locator('#stage-lines .line').first();
+  assert.deepEqual(await first.locator('.memory').allTextContents(), ['I', 'k', 't', 'p', 'l', 'o']);
+  await first.locator('.memory').nth(1).click();
+  assert.equal(await first.locator('.memory').nth(1).textContent(), 'kept');
+  await page.selectOption('#memory-level', '3');
+  assert.equal(await page.locator('#stage-lines .memory.is-blank').count(), 18);
+  assert.equal(await page.locator('#stage-lines .cue-mark').count(), 3, 'marks stay visible');
+  await page.selectOption('#memory-level', '0');
+  assert.equal(await page.locator('#stage-lines .memory').count(), 0);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a saved run sets the usual length and offers your real pace', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(base);
+  await page.locator('#score .word').first().waitFor();
+  await page.click('#rehearse');
+  await page.click('#pacing summary');
+  assert.equal(await page.isHidden('#timer-save'), true);
+  await page.click('#timer-toggle');
+  await page.clock.runFor(12_000);
+  await page.click('#timer-toggle');
+  assert.equal(await page.textContent('#timer-save'), 'Save run (00:12)');
+  await page.click('#timer-save');
+  assert.equal(await page.isHidden('#timer-save'), true);
+  await page.click('#close-stage');
+  // The dialog's close event, which refreshes the page, arrives a moment later.
+  await page.waitForFunction(() => /usually/.test(document.getElementById('piece-meta').textContent));
+  assert.match(await page.textContent('#piece-meta'), /usually 0:12 in your runs/);
+  assert.match(await page.textContent('#runs-summary'), /1 saved run, usually 0:12/);
+  await page.click('#rehearse');
+  assert.match(await page.textContent('#use-pace'), /Use my pace \(\d+\)/);
+  await page.click('#use-pace');
+  assert.equal(await page.isHidden('#use-pace'), true);
+  await context.close();
+});
+
+test('a set with a limit can be shared and printed as a running order', async () => {
+  const { context, page, errors } = await open();
+  await page.click('#new-set');
+  await page.fill('#set-name', 'Tight');
+  await page.fill('#set-limit', '0:05');
+  await page.selectOption('#set-add', { label: 'The porch light' });
+  assert.match(await page.textContent('#set-total'), /over the 0:05 limit/);
+  await page.evaluate(() => { window.print = () => {}; });
+  await page.click('#set-print');
+  assert.equal(await page.locator('#paper-copy .running-order tr').count(), 2);
+  await page.click('#new-set');
+  await page.fill('#set-name', 'Tight');
+  await page.fill('#set-limit', '0:05');
+  await page.selectOption('#set-add', { label: 'The porch light' });
+  await page.click('#set-form [type=submit]');
+  assert.match(await page.textContent('.set-meta'), /of 0:05$/);
+  assert.ok(await page.locator('.set-meta.is-over').count());
+  await page.click('.set-item .piece-link');
+  await page.click('#set-share');
+  await page.locator('#share-dialog[open]').waitFor();
+  const link = await page.inputValue('#share-link');
+  assert.match(link, /#set=1\./);
+  const other = await browser.newContext();
+  const reader = await other.newPage();
+  await reader.goto(link.replace(/^https?:\/\/[^/]+\//, base));
+  await reader.locator('#incoming-dialog[open]').waitFor();
+  assert.match(await reader.textContent('#incoming-heading'), /the set “Tight”/);
+  await reader.click('#incoming-add');
+  assert.deepEqual(await reader.locator('.set-item .piece-link').allTextContents(), ['Tight']);
+  assert.equal(await reader.locator('#piece-index .piece-link').count(), 2);
+  assert.deepEqual(errors, []);
+  await other.close();
+  await context.close();
+});
+
+test('poems import from text and Word files', async () => {
+  const { context, page, errors } = await open();
+  const { deflateRawSync } = await import('node:zlib');
+  const xml = '<w:document xmlns:w="x"><w:body><w:p><w:r><w:t>kept the </w:t></w:r><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>porch</w:t></w:r><w:r><w:t> light</w:t></w:r></w:p><w:p/><w:p><w:r><w:t>on</w:t></w:r></w:p></w:body></w:document>';
+  const name = Buffer.from('word/document.xml'), data = deflateRawSync(Buffer.from(xml));
+  const local = Buffer.alloc(30); local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(8, 8);
+  local.writeUInt32LE(data.length, 18); local.writeUInt16LE(name.length, 26);
+  const head = Buffer.alloc(46); head.writeUInt32LE(0x02014b50, 0); head.writeUInt16LE(8, 10);
+  head.writeUInt32LE(data.length, 20); head.writeUInt16LE(name.length, 28);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10);
+  end.writeUInt32LE(46 + name.length, 12); end.writeUInt32LE(30 + name.length + data.length, 16);
+  const docx = Buffer.concat([local, name, data, head, name, end]);
+  await page.setInputFiles('#backup-input', [
+    { name: 'Night shift.txt', mimeType: 'text/plain', buffer: Buffer.from('one two\n\nthree') },
+    { name: 'Porch.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', buffer: docx },
+    { name: 'song.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('x') }
+  ]);
+  await page.waitForFunction(() => /Imported/.test(document.getElementById('notice').textContent));
+  assert.match(await page.textContent('#notice'), /Imported 2 pieces\. Open Edit words to turn typed marks into marks\. Couldn’t import song\.mp3/);
+  assert.deepEqual(await page.locator('#piece-index .piece-link').allTextContents(), ['The porch light', 'Night shift', 'Porch']);
+  await page.click('#edit');
+  assert.match(await page.textContent('#typed-marks-text'), /Turn 1 typed mark/);
+  await page.click('#edit-form [type=submit]');
+  assert.equal(await page.locator('#score .stressed').textContent(), 'porch');
+  assert.deepEqual(errors, []);
+  await context.close();
+});

@@ -1,4 +1,4 @@
-import { parseBackup, sample } from './model.mjs';
+import { estimateSeconds, parseBackup, sample } from './model.mjs';
 export const MAX_PIECES = 100;
 export const MAX_FILE_BYTES = 16_000_000;
 export const LIBRARY_TAG = 'airmark-library';
@@ -19,7 +19,9 @@ export function parseLibrary(value) {
     return { id: entry.id, piece: parseBackup(entry.piece) };
   });
   if (!ids.has(value.activeId)) throw new Error('Unrecognized open piece');
-  return { kind: LIBRARY_TAG, version: 1, activeId: value.activeId, pieces };
+  const out = { kind: LIBRARY_TAG, version: 1, activeId: value.activeId, pieces };
+  if (value.sets !== undefined) out.sets = parseSets(value.sets, ids);
+  return out;
 }
 export function replaceActive(library, piece) {
   return { ...library, pieces: library.pieces.map(entry =>
@@ -49,7 +51,9 @@ export function removePiece(library, id) {
   // An empty notebook is not a valid library; start again from a blank page.
   if (!pieces.length) return initialLibrary({ version: 1, title: '', text: 'Write here.', marks: [] }, id === 'first-piece' ? 'blank-piece' : 'first-piece');
   const activeId = library.activeId === id ? pieces[Math.min(index, pieces.length - 1)].id : library.activeId;
-  return { ...library, activeId, pieces };
+  const out = { ...library, activeId, pieces };
+  if (library.sets) out.sets = library.sets.map(set => ({ ...set, pieceIds: set.pieceIds.filter(other => other !== id) }));
+  return out;
 }
 export function movePiece(library, id, delta) {
   const from = library.pieces.findIndex(entry => entry.id === id);
@@ -85,4 +89,58 @@ export function backupDue(state, now) {
   const since = state.lastExport ?? state.firstChange ?? state.lastChange;
   const days = Math.floor((now - since) / DAY);
   return days >= BACKUP_GRACE_DAYS ? days : null;
+}
+
+// Setlists: named, ordered runs of pieces, rehearsed back to back.
+export const MAX_SETS = 50, MAX_SET_PIECES = 30, MAX_SET_NAME = 60;
+function parseSets(list, pieceIds) {
+  if (!Array.isArray(list) || list.length > MAX_SETS) throw new Error('Invalid sets');
+  const ids = new Set();
+  return list.map(set => {
+    if (!set || typeof set.id !== 'string' || !/^[a-z0-9-]{1,60}$/i.test(set.id) || ids.has(set.id) || pieceIds.has(set.id))
+      throw new Error('Invalid set ID');
+    ids.add(set.id);
+    const name = typeof set.name === 'string' ? set.name.trim() : '';
+    if (!name || name.length > MAX_SET_NAME) throw new Error('Invalid set name');
+    if (!Array.isArray(set.pieceIds) || set.pieceIds.length > MAX_SET_PIECES ||
+        new Set(set.pieceIds).size !== set.pieceIds.length || !set.pieceIds.every(id => pieceIds.has(id)))
+      throw new Error('Invalid set pieces');
+    return { id: set.id, name, pieceIds: [...set.pieceIds] };
+  });
+}
+export function saveSet(library, id, rawName, pieceIds) {
+  const name = rawName.trim().slice(0, MAX_SET_NAME);
+  const known = new Set(library.pieces.map(entry => entry.id));
+  const list = [...new Set(pieceIds)].filter(other => known.has(other)).slice(0, MAX_SET_PIECES);
+  if (!name) throw new Error('A set needs a name');
+  const sets = library.sets ?? [];
+  const set = { id, name, pieceIds: list };
+  if (sets.some(other => other.id === id)) return { ...library, sets: sets.map(other => other.id === id ? set : other) };
+  if (sets.length >= MAX_SETS || known.has(id)) throw new Error('Could not add that set');
+  return { ...library, sets: [...sets, set] };
+}
+export function removeSet(library, id) {
+  if (!library.sets?.some(set => set.id === id)) return library;
+  return { ...library, sets: library.sets.filter(set => set.id !== id) };
+}
+// One continuous piece for rehearsal: every piece's words in order, a blank line between,
+// marks shifted to match, and each piece's title keyed by its first line.
+export function composeSet(library, setId) {
+  const set = library.sets?.find(other => other.id === setId);
+  if (!set) return null;
+  const parts = set.pieceIds.map(id => library.pieces.find(entry => entry.id === id).piece);
+  const lines = [], marks = [], headings = new Map();
+  for (const piece of parts) {
+    if (lines.length) lines.push('');
+    headings.set(lines.length, piece.title || 'Untitled piece');
+    const offset = lines.length;
+    lines.push(...piece.text.split('\n'));
+    for (const mark of piece.marks) marks.push({ ...mark, line: mark.line + offset });
+  }
+  return { piece: { version: 1, title: set.name, text: lines.join('\n'), marks }, headings, pieces: parts };
+}
+export function setSeconds(library, setId, wpm) {
+  const set = library.sets?.find(other => other.id === setId);
+  if (!set) return 0;
+  return set.pieceIds.reduce((total, id) => total + estimateSeconds(library.pieces.find(entry => entry.id === id).piece, wpm), 0);
 }

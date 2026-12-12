@@ -18,6 +18,7 @@
     <a class="wordmark" href="./"><img src="./mark.svg" width="30" height="30" alt="">AirMark</a>
     <nav class="actions" aria-label="Piece actions">
       <button id="library-toggle" class="action" type="button" aria-controls="library-panel" aria-expanded="false">Pieces</button>
+      <button id="share" class="action" type="button">Share</button>
       <button id="print" class="action" type="button">Print</button>
       <button id="rehearse" class="button button-primary" type="button">Rehearse</button>
     </nav>
@@ -28,6 +29,9 @@
       <h2 id="library-title">Pieces</h2>
       <ul id="piece-index" class="piece-list" aria-label="Saved pieces"></ul>
       <button id="new" class="text-button new-piece" type="button">New piece</button>
+      <h2 id="sets-title">Sets</h2>
+      <ul id="set-index" class="set-list" aria-labelledby="sets-title"></ul>
+      <button id="new-set" class="text-button new-piece" type="button">New set</button>
       <details class="library-tools">
         <summary>Backup</summary>
         <button id="backup" type="button" class="text-button">Export all pieces</button>
@@ -47,6 +51,7 @@
         <button id="edit" class="text-button" type="button">Edit words</button>
       </div>
       <p id="piece-meta" class="piece-meta"></p>
+      <div id="delivery-bar" class="delivery-bar"></div>
       <section class="markup" aria-label="Marks">
         <div id="palette" class="palette" role="group" aria-label="Choose a mark"></div>
         <div class="history" role="group" aria-label="Editing">
@@ -72,6 +77,9 @@
       <input id="draft-title" maxlength="100" placeholder="Untitled">
       <label for="draft-text">Words</label>
       <textarea id="draft-text" spellcheck="false" rows="10" maxlength="18000" required></textarea>
+      <label id="typed-marks" class="check" hidden><input id="typed-marks-on" type="checkbox" checked> <span id="typed-marks-text"></span></label>
+      <label for="draft-limit">Time limit <span class="optional">optional, like 3:00</span></label>
+      <input id="draft-limit" class="short-input" inputmode="decimal" maxlength="6" placeholder="none" autocomplete="off">
       <p id="edit-note" class="dialog-note"></p>
       <p id="edit-error" class="dialog-error" role="alert"></p>
       <div class="dialog-actions">
@@ -97,6 +105,89 @@
         <button type="submit" class="button button-primary">Save note</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="stress-dialog" aria-labelledby="stress-heading">
+    <form id="stress-form" class="dialog-body">
+      <h2 id="stress-heading">Stress part of a word</h2>
+      <p>Tap the first and last letter to stress, like <span class="stressed">be</span>fore or be<span class="stressed">fore</span>.</p>
+      <div id="stress-letters" class="stress-letters" role="group" aria-label="Letters"></div>
+      <div class="dialog-actions">
+        <button id="stress-remove" type="button" class="text-button danger">Remove stress</button>
+        <span class="spacer"></span>
+        <button id="stress-whole" type="button" class="button">Whole word</button>
+        <button type="submit" class="button button-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="delivery-dialog" aria-labelledby="delivery-heading">
+    <form id="delivery-form" class="dialog-body">
+      <h2 id="delivery-heading">New delivery</h2>
+      <p id="delivery-note">Another set of marks for the same words. Editing the words updates every delivery.</p>
+      <label for="delivery-name">Name</label>
+      <input id="delivery-name" maxlength="40" required placeholder="Slower, for the mic">
+      <fieldset id="delivery-start" class="choice-group">
+        <legend>Start with</legend>
+        <label class="check"><input type="radio" name="delivery-start" value="copy" checked> A copy of these marks</label>
+        <label class="check"><input type="radio" name="delivery-start" value="blank"> No marks</label>
+      </fieldset>
+      <p id="delivery-error" class="dialog-error" role="alert"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button id="cancel-delivery" type="button" class="button">Cancel</button>
+        <button type="submit" class="button button-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="set-dialog" aria-labelledby="set-heading">
+    <form id="set-form" class="dialog-body">
+      <h2 id="set-heading">New set</h2>
+      <label for="set-name">Name</label>
+      <input id="set-name" maxlength="60" required placeholder="Friday open mic">
+      <p class="set-label" id="set-pieces-label">Pieces, in order</p>
+      <ol id="set-pieces" class="set-pieces" aria-labelledby="set-pieces-label"></ol>
+      <label for="set-add">Add a piece</label>
+      <select id="set-add"></select>
+      <p id="set-total" class="dialog-note" aria-live="polite"></p>
+      <p id="set-error" class="dialog-error" role="alert"></p>
+      <div class="dialog-actions">
+        <button id="set-delete" type="button" class="text-button danger">Delete set</button>
+        <span class="spacer"></span>
+        <button id="cancel-set" type="button" class="button">Cancel</button>
+        <button type="submit" class="button button-primary">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="share-dialog" aria-labelledby="share-heading">
+    <div class="dialog-body">
+      <h2 id="share-heading">Share this piece</h2>
+      <p>The piece is packed into the link itself, so it is never uploaded. Whoever opens the link can add a copy to their own pieces. Later changes you make won’t reach their copy.</p>
+      <label for="share-link">Link</label>
+      <input id="share-link" readonly>
+      <p id="share-status" class="dialog-note" role="status"></p>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button id="cancel-share" type="button" class="button">Done</button>
+        <button id="share-native" type="button" class="button" hidden>Send…</button>
+        <button id="share-copy" type="button" class="button button-primary">Copy link</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="incoming-dialog" aria-labelledby="incoming-heading">
+    <div class="dialog-body">
+      <h2 id="incoming-heading">Add this piece?</h2>
+      <p id="incoming-summary"></p>
+      <div id="incoming-preview" class="incoming-preview"></div>
+      <div class="dialog-actions">
+        <span class="spacer"></span>
+        <button id="incoming-skip" type="button" class="button">Not now</button>
+        <button id="incoming-add" type="button" class="button button-primary">Add to my pieces</button>
+      </div>
+    </div>
   </dialog>
 
   <dialog id="print-dialog" aria-labelledby="print-heading">
@@ -137,6 +228,8 @@
           <section class="pacing-tool" aria-labelledby="timer-title">
             <h3 id="timer-title">Timer</h3>
             <output id="timer-display" role="timer" aria-live="off">00:00</output>
+            <span id="timer-limit" class="timer-limit"></span>
+            <span id="timer-alert" class="visually-hidden" role="status"></span>
             <div class="pace-actions">
               <button id="timer-toggle" class="button" type="button">Start timer</button>
               <button id="timer-reset" class="text-button" type="button">Reset</button>

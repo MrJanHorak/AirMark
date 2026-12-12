@@ -90,3 +90,18 @@ Twenty unit tests passed. Desktop and 320 px Chromium checks covered explicit st
 Thirty unit tests pass, and they run in GitHub Actions. A Chromium check at 1280 px and 390 px covered marking, a word edit that keeps the other marks, adding, reordering and deleting pieces, scrolling, a Page Down jump while scrolling, text size, light screen, manual stanzas, dark theme, service worker registration and the marked print PDF, with no console errors. Still unverified: phone Safari, Wake Lock on a real device, a physical pedal, and a performer's read-through.
 
 Next: split `app.mjs` (editor, library, stage) now that the CSS is in one file, and add a browser smoke test to CI. GitHub Pages would give the offline app a public address.
+
+
+## Stage tools pass
+
+- **Time limits:** an optional `limit` (seconds) per piece, typed as m:ss or minutes. The estimate is shown against it, and the rehearsal timer turns amber 15 seconds out and red when over, with a polite screen-reader announcement at each.
+- **Line-start marks:** `word: -1` for pauses and breaths before a line's first word. The line number is the button that places them. Stress at -1 is refused.
+- **Partial stress:** `part: [from, to)` letter offsets on a stress mark, chosen in a letter picker. When an edit changes the word's spelling, the part is dropped and the whole word stays stressed.
+- **Typed marks:** standalone `/`, `//`, `ʼ ' ’ ✓`, plus `*word*` and `_word_`, are offered as marks on save, behind a checkbox. Indentation is kept. A typed mark replaces an existing one of the same kind in the same place.
+- **Deliveries:** `deliveries: [{name, marks}]` plus `delivery` (open index); `marks` stays the open delivery's marks, so all existing code paths are unchanged. `revise` carries every delivery's marks through an edit.
+- **Sets:** `library.sets: [{id, name, pieceIds}]`, composed into one piece for rehearsal with titles keyed by line. Deleting a piece removes it from sets.
+- **Share links:** deflate-raw + base64url in `#piece=1.…`; decoded size is capped at 400 kB and the result goes through `parseBackup`.
+
+All new fields are optional and the format stays version 1. An older cached copy of the app would drop the new fields on save, and could fail to read a line-start mark. The network-first service worker makes that unlikely, but it's why `sw.js` moved to `airmark-4`.
+
+Next, only if real use asks for it: a total-time limit for sets, sharing a whole set by link, and recording a rehearsal locally (opt-in, which would change the microphone promise above).

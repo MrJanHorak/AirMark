@@ -105,3 +105,118 @@ test('opens with no network after one visit', async () => {
   assert.equal(await page.textContent('#piece-title'), 'The porch light');
   await context.close();
 });
+
+test('typed marks, a mark at the line start, and stress on part of a word', async () => {
+  const { context, page, errors } = await open();
+  await page.click('#new');
+  await page.fill('#draft-title', 'Typed');
+  await page.fill('#draft-text', 'the river / kept its *own* counsel //\n\n/ and I kept mine');
+  assert.match(await page.textContent('#typed-marks-text'), /Turn 4 typed marks/);
+  await page.click('#edit-form [type=submit]');
+  assert.match(await page.textContent('#notice'), /4 typed marks placed/);
+  assert.equal((await page.locator('#score .line').first().innerText()).replace(/^\d+\s*/, ''), 'the river/ kept its own counsel//');
+  assert.equal(await page.locator('#score .stressed').textContent(), 'own');
+  assert.equal(await page.locator('#score .line-start .cue-beat').count(), 1);
+
+  // Place a breath at the start of line 1 with its line number.
+  await page.click('[data-cue=breath]');
+  await page.locator('#score button.line-num').first().click();
+  assert.equal(await page.locator('#score .line').first().locator('.line-start .cue-breath').count(), 1);
+
+  // Stress just "riv" of "river".
+  await page.click('.breath-group:has([data-cue=stress]) summary');
+  await page.click('[data-stress-mode=part]');
+  await page.locator('#score .word', { hasText: 'river' }).click();
+  await page.locator('#stress-letters .letter').nth(0).click();
+  await page.locator('#stress-letters .letter').nth(2).click();
+  await page.click('#stress-form [type=submit]');
+  assert.deepEqual(await page.locator('#score .stressed').allTextContents(), ['riv', 'own']);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('time limits show on the piece and on the rehearsal timer', async () => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
+  const page = await context.newPage();
+  await page.clock.install();
+  await page.goto(base);
+  await page.locator('#score .word').first().waitFor();
+  await page.click('#edit');
+  await page.fill('#draft-limit', 'soon');
+  await page.click('#edit-form [type=submit]');
+  assert.match(await page.textContent('#edit-error'), /like 3:00/);
+  await page.fill('#draft-limit', '0:20');
+  await page.click('#edit-form [type=submit]');
+  assert.match(await page.textContent('#piece-meta'), /within the 0:20 limit/);
+  await page.click('#rehearse');
+  await page.click('#pacing summary');
+  assert.equal(await page.textContent('#timer-limit'), 'Limit 00:20');
+  await page.click('#timer-toggle');
+  await page.clock.runFor(6_000);
+  assert.equal(await page.getAttribute('#timer-display', 'data-limit'), 'near');
+  await page.clock.runFor(15_000);
+  assert.equal(await page.getAttribute('#timer-display', 'data-limit'), 'over');
+  assert.match(await page.textContent('#timer-alert'), /Over the time limit/);
+  await context.close();
+});
+
+test('deliveries keep separate marks for the same words', async () => {
+  const { context, page, errors } = await open();
+  const marks = () => page.locator('#score .cue-mark, #score .stressed').count();
+  const before = await marks();
+  await page.click('#delivery-bar .text-button');
+  await page.fill('#delivery-name', 'Slow');
+  await page.check('input[name=delivery-start][value=blank]');
+  await page.click('#delivery-form [type=submit]');
+  assert.equal(await marks(), 0);
+  await page.click('[data-cue=beat]');
+  await page.locator('#score .word').first().click();
+  assert.equal(await marks(), 1);
+  await page.selectOption('#delivery-select', '0');
+  assert.equal(await marks(), before);
+  await page.selectOption('#delivery-select', '1');
+  assert.equal(await marks(), 1);
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a set rehearses its pieces as one run with titles', async () => {
+  const { context, page, errors } = await open();
+  await page.click('#new');
+  await page.fill('#draft-title', 'Second');
+  await page.fill('#draft-text', 'one two\n\nthree four');
+  await page.click('#edit-form [type=submit]');
+  await page.click('#new-set');
+  await page.fill('#set-name', 'Friday');
+  await page.selectOption('#set-add', { label: 'Second' });
+  await page.selectOption('#set-add', { label: 'The porch light' });
+  assert.match(await page.textContent('#set-total'), /About \d+:\d\d in all/);
+  await page.click('#set-form [type=submit]');
+  assert.match(await page.textContent('.set-meta'), /^2 pieces, about /);
+  await page.click('.set-item .text-button');
+  assert.deepEqual(await page.locator('#stage-lines .run-title').allTextContents(), ['Second', 'The porch light']);
+  assert.equal(await page.textContent('#stage-title'), 'Friday');
+  await page.selectOption('#stage-mode', 'manual');
+  assert.equal(await page.textContent('#stage-count'), 'Stanza 1 of 4');
+  assert.deepEqual(errors, []);
+  await context.close();
+});
+
+test('a share link adds the piece on another device', async () => {
+  const { context, page } = await open();
+  await page.click('#share');
+  await page.locator('#share-dialog[open]').waitFor();
+  const link = await page.inputValue('#share-link');
+  assert.match(link, /#piece=1\.[A-Za-z0-9_-]+$/);
+  await context.close();
+  const other = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const reader = await other.newPage();
+  await reader.goto(link.replace(/^https?:\/\/[^/]+\//, base));
+  await reader.locator('#incoming-dialog[open]').waitFor();
+  assert.match(await reader.textContent('#incoming-heading'), /The porch light/);
+  await reader.click('#incoming-add');
+  await reader.click('#library-toggle');
+  assert.deepEqual(await reader.locator('.piece-link').allTextContents(), ['The porch light', 'The porch light']);
+  assert.equal(new URL(reader.url()).hash, '');
+  await other.close();
+});
